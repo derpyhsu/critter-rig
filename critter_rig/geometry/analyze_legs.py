@@ -30,6 +30,7 @@ from .skin import weld
 RES = 96                 # voxels along the longest side
 MIN_LEGS = 6
 LEG_MIN_FRACTION = 0.45  # a group shorter than this x the longest is not a leg
+PAIR_MIN_FRACTION = 0.3  # ...but to complete a pair, a group this long still counts
 MIDLINE_BL = 0.12        # a "leg" that never leaves this band around the midline is a horn or tail
 
 
@@ -263,6 +264,14 @@ def _split(t, depth, solid, grid, vkey, adj, pos):
     longest = max(g["length"] for g in groups)
     legs = [g for g in groups if g["length"] >= LEG_MIN_FRACTION * longest]
     shorts = [g for g in groups if g["length"] < LEG_MIN_FRACTION * longest]
+    if len(legs) % 2 == 1 and shorts:
+        # Legs come in pairs. An odd count usually means one leg hugs the
+        # body (a huntsman's back leg along its abdomen) and only its end
+        # shows: take the longest short part if it is clearly leg-sized.
+        cand = max(shorts, key=lambda g: g["length"])
+        if cand["length"] >= PAIR_MIN_FRACTION * longest:
+            legs.append(cand)
+            shorts.remove(cand)
     if len(legs) < MIN_LEGS:
         return None
     return core, body_cells, body_v, legs, shorts

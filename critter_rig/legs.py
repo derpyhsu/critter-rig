@@ -92,10 +92,11 @@ def plant(ev, rig):
                 if M.norm(turned) > 1e-6:
                     pole = M.normalize(turned)
             pulled = False
-            if w > 0.0 or lz > ON_GROUND:
-                # A raised leg (reach, curl) aimed further than it can go is
-                # pulled in to where it can go: on short legs a reach written
-                # for long ones still lifts the leg instead of failing.
+            if w > 0.0 or lz > ON_GROUND or offset[2] > ON_GROUND:
+                # A raised leg (reach, curl, a step in the air) aimed further
+                # than it can go is pulled in to where it can go: on short legs
+                # a motion written for long ones still lifts the leg instead of
+                # failing. Feet on the ground are never moved.
                 d = M.dist(head, target)
                 lo_r, hi_r = gaitmod.FOLD_SAFETY * abs(l1 - l2), gaitmod.REACH_SAFETY * (l1 + l2)
                 if d > hi_r or (d < lo_r and d > 1e-9):
