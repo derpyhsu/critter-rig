@@ -1,0 +1,73 @@
+"""Checks from spec §10. Each returns {"ok": bool, "value": str, ...}."""
+
+import math
+
+from .core import mathutil as M
+
+
+def _q(d):
+    return M.euler_xyz_to_quat(*(math.radians(a) for a in d.rot))
+
+
+def loop_seam(ev, th):
+    worst_rot, worst_loc = 0.0, 0.0
+    first, last = 0, len(ev.frames) - 1
+    for name in ev.bone_names():
+        a, b = ev.delta(first, name), ev.delta(last, name)
+        worst_rot = max(worst_rot, math.degrees(M.quat_angle_between(_q(a), _q(b))))
+        worst_loc = max(worst_loc, M.dist(tuple(a.loc), tuple(b.loc)),
+                        max(abs(x - y) for x, y in zip(a.scale, b.scale)))
+    ok = worst_rot <= th["loop"]["seam_rot_deg"] and worst_loc <= th["loop"]["seam_loc_bl"]
+    return {"ok": ok, "value": f"{worst_rot:.3f}° / {worst_loc:.4f} BL"}
+
+
+def root_policy(ev, th):
+    d = ev.delta(len(ev.frames) - 1, "root")
+    off = M.norm(tuple(d.loc))
+    rot = math.degrees(M.quat_angle_between(_q(d), M.QUAT_IDENTITY))
+    sc = max(abs(s - 1.0) for s in d.scale)
+    if ev.clip["root_policy"] == "free":
+        return {"ok": True, "value": f"free: ends {off:.3f} BL, {rot:.0f}° away"}
+    ok = off <= th["loop"]["seam_loc_bl"] and rot <= th["loop"]["seam_rot_deg"] and sc <= 0.001
+    return {"ok": ok, "value": f"ends {off:.4f} BL, {rot:.2f}°, scale {1 + sc:.3f}"}
+
+
+def joint_limit(ev, th):
+    limit = th["limits"]["spine_joint_deg"]
+    worst, where = 0.0, ""
+    for b in ev.skeleton.chains.get("spine", []):
+        for f in range(len(ev.frames)):
+            a = math.degrees(M.quat_angle_between(_q(ev.delta(f, b.name)), M.QUAT_IDENTITY))
+            if a > worst:
+                worst, where = a, f"{b.name} @ {f}"
+    return {"ok": worst <= limit, "value": f"{worst:.1f}° ({where})" if where else "0°"}
+
+
+def clip_length(ev, th):
+    n = ev.clip["frames"]
+    return {"ok": n <= th["keys"]["max_clip_frames"], "value": f"{n} frames"}
+
+
+def bone_count(rig, th):
+    n = len(rig.joints)
+    return {"ok": n <= th["bones"]["max"], "value": f"{n} / {th['bones']['max']}"}
+
+
+def influences(weights, th):
+    worst = max(sum(1 for w in ws if w > 0) for ws in weights.weights)
+    return {"ok": worst <= th["skin"]["max_influences"],
+            "value": f"max {worst} / {th['skin']['max_influences']}"}
+
+
+def unweighted(weights):
+    bad = sum(1 for ws in weights.weights if sum(ws) < 0.999 or sum(ws) > 1.001)
+    return {"ok": bad == 0, "value": f"{bad} vertices"}
+
+
+def scale_leak(ev, rig, th):
+    """A local bulge must not enlarge the bones behind it (see pose.py)."""
+    from . import pose
+    worst, where = pose.scale_leak(ev, rig)
+    limit = th["limits"].get("scale_leak", 0.03)
+    return {"ok": worst <= limit,
+            "value": f"{worst * 100:.1f}% ({where})" if where and worst > 1e-6 else "0%"}

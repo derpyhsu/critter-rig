@@ -1,0 +1,15 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "dash",
+  "description": "Burst of speed: three hard tail beats, easing back into a normal swim.",
+  "fps": 30,
+  "frames": 30,
+  "tracks": [
+    { "op": "wave", "axis": "yaw", "amp": 24, "cycles": 3, "wavelength": 0.9, "at": [0, 18],
+      "amp_profile": { "type": "power", "p": 1.4, "min": 0.15 }, "decay": "linear",
+      "envelope": { "in": 2, "out": 0 } },
+    { "op": "wave", "axis": "yaw", "amp": 14, "cycles": 1, "wavelength": 1.1, "at": [12, 30],
+      "amp_profile": { "type": "power", "p": 1.6, "min": 0.15 }, "envelope": { "in": 6, "out": 0 } },
+    { "op": "fin_flutter", "target": "fins", "amp": 8, "freq_hz": 3, "at": [0, 30] }
+  ]
+}

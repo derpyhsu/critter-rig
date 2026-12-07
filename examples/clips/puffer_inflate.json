@@ -1,0 +1,12 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "puffer_inflate",
+  "description": "河豚受到威脅鼓起肚子，撐一下再慢慢消下去",
+  "fps": 30,
+  "frames": 48,
+  "tracks": [
+    {"op": "bulge", "amount": 1.7, "center": 0.4, "width": 0.45, "curve": "back_out", "at": [0, 8], "return": true, "return_at": [30, 46]},
+    {"op": "fin_flutter", "target": "fins", "amp": 22, "freq_hz": 6, "at": [0, 48], "envelope": {"in": 4, "out": 8}},
+    {"op": "wave", "axis": "yaw", "amp": 6, "freq_hz": 2, "span": [0.6, 1], "at": [0, 48], "envelope": {"in": 6, "out": 8}}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "swallow_bulge",
+  "description": "吞下東西，一個鼓包從頭滑到尾",
+  "fps": 30,
+  "frames": 45,
+  "tracks": [
+    {"op": "rotate", "axis": "pitch", "angle": -8, "curve": "ease_out", "at": [0, 5], "return": true, "return_at": [5, 12]},
+    {"op": "bulge", "amount": 1.45, "center": 0.1, "to": 0.85, "width": 0.2, "curve": "ease_in_out", "at": [2, 44], "return": true},
+    {"op": "wave", "axis": "yaw", "amp": 5, "freq_hz": 1.5, "span": [0.5, 1], "at": [0, 45], "envelope": {"in": 6, "out": 6}}
+  ]
+}

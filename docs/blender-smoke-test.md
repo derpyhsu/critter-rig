@@ -1,0 +1,67 @@
+# Blender smoke test
+
+Run this on a computer that has Blender (4.2 LTS or newer). Nothing here needs `pip`.
+Write down the Blender version and OS, and any line that fails.
+
+## 1. Code runs in Blender's Python
+
+```
+cd critter-rig
+blender -b --python-expr "import sys, unittest; sys.path.insert(0, '.'); r = unittest.main(module=None, argv=['x', 'discover', '-s', 'tests', '-t', '.'], exit=False); sys.exit(0 if r.result.wasSuccessful() else 1)"
+```
+
+- [ ] All tests pass (same count as plain `python -m unittest discover -s tests -t .`).
+- If only `DeterminismTest` fails, it starts a child process with `sys.executable`, which in Blender may not be a plain Python. Note the value of `sys.executable` and carry on.
+
+## 2. CLI makes files
+
+```
+blender -b --python-expr "import sys; sys.path.insert(0, '.'); from critter_rig.cli import main; sys.exit(main(['preview', '--kind', 'fish']))"
+```
+
+- [ ] `out/fish.glb` and `out/fish.report.json` exist; report `ok: true`.
+
+## 3. Import the .glb into Blender
+
+File → Import → glTF 2.0 → `out/fish.glb`, default settings.
+
+- [ ] One armature, one mesh. Bone count matches `bones` in the report.
+- [ ] Fish faces −Y (Blender front view shows the head), back up.
+- [ ] Action list has `swim idle turn_left turn_right dash hit death spawn`.
+- [ ] Play `swim`: S-wave, tail moves most, no mesh tearing at fins.
+- [ ] Play `death`: rolls belly up, does not jump at the end.
+- [ ] Pose mode, rotate `spine_05` about its local Z: body bends sideways (local Z is up).
+
+## 4. Export back out
+
+File → Export → glTF 2.0 with: Animation ✓, Sampling Rate 1, Always Sample Animations ✓, Optimize Animation Size off.
+
+- [ ] Re-import the export: `swim` still loops without a hitch.
+
+## 5. A real model (not company assets)
+
+Use a CC0 fish, for example from Poly Haven or Quaternius.
+
+```
+python -m critter_rig preview path/to/fish.glb
+```
+
+- [ ] Note which markers came out red and how far off the others are.
+- [ ] If the model is Y-up and the result is sideways, try `--up y` and note it.
+
+Send back: the report JSON, a screenshot of the viewer at `?clip=rest`, and any failing lines above.
+
+## Automated part of step 3
+
+```
+blender -b --factory-startup --python tools/blender_check.py -- out/fish.glb
+```
+
+Imports the file in an empty scene and prints bone count, action names, the
+channels each action keys, and the skinned mesh size at a few frames.
+
+## Results
+
+| Date | Blender | OS | Step 1 | Step 2 | Step 3 (script) | Notes |
+|---|---|---|---|---|---|---|
+| 2026-12-07 | 5.3.0 (Python 3.13.13) | Windows 10 | 49/49 pass (50 after fix) | ok | 1 armature, 15 bones, 13 actions; head at −Y, up +Z; bulge sizes match the three.js viewer | Found: clips without scale/translation keys kept the previous clip's bulge. Fixed by giving every clip the same translation/scale channels. Viewport, re-export (step 4) and a real model (step 5) not done yet. Blender's importer adds an `Icosphere` mesh as the bone display shape. |

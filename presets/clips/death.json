@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "death",
+  "description": "Dies: a last convulsion, rolls belly-up and floats upward.",
+  "fps": 30,
+  "frames": 60,
+  "root_policy": "free",
+  "seed": 3,
+  "tracks": [
+    { "op": "curl", "axis": "yaw", "angle": 70, "curve": "ease_out", "at": [0, 10],
+      "return": true, "return_at": [12, 40] },
+    { "op": "wave", "axis": "yaw", "amp": 18, "freq_hz": 3, "at": [0, 30], "decay": "linear",
+      "amp_profile": { "type": "power", "p": 1.4, "min": 0.1 } },
+    { "op": "roll", "angle": 180, "curve": "ease_in_out", "at": [8, 42] },
+    { "op": "translate", "dir": "up", "amount": 0.3, "curve": "ease_out", "at": [20, 60] },
+    { "op": "fin_flutter", "target": "fins", "amp": 15, "freq_hz": 5, "at": [0, 24],
+      "envelope": { "in": 0, "out": 12 } }
+  ]
+}

@@ -1,0 +1,81 @@
+---
+name: critter-rig
+description: Rig and animate a non-humanoid creature (fish, eel, snake, worm) from a model, and turn a plain-language motion request into a clip JSON. Use when the user gives a creature model, asks for a new animation ("被打到往後縮", "游快一點"), or asks to change an existing clip (slower, bigger, fewer bones).
+---
+
+# critter-rig
+
+Model → markers → rig → clips → .glb. You write JSON; the code does the rest.
+
+## Rules
+
+1. **Write JSON only.** Add or edit `clips/*.json` (or `examples/clips/`) and `creature.json`. Never write keyframes with `bpy`, never edit the `.glb`.
+2. **Validate before baking.** `python -m critter_rig validate <clip>` must print `ok` before you run `preview`.
+3. **Save tokens.** Read `out/<name>.report.json` → `ok`, then only the failing `checks`. Look at the viewer only when the question is how it looks.
+4. **Put the user's words in `description`.** The source prompt stays with the clip.
+5. **Do not change the profile or bone budget unless asked.** Bones, influences and key tolerance are performance decisions (see below).
+
+## Commands
+
+```
+python -m critter_rig preview <model.glb|.obj> [--clips DIR...] [--profile mobile_low|mobile|hero]
+python -m critter_rig preview --kind fish|eel|snake|worm|fish_nodorsal     # built-in test creatures
+python -m critter_rig validate <clip.json>...
+python -m critter_rig retime <clip.json> <factor> [--out F] [--name N]      # 1.5 = slower
+python -m critter_rig analyze <model> --out creature.json                   # markers only
+python -m critter_rig profiles
+python -m unittest discover -s tests -t .
+```
+
+Viewer: serve the repo root (`python -m http.server 8765`) and open `/viewer/?file=<name>.glb&clip=<clip>`. `&clip=rest` shows the markers; red = below confidence 0.7.
+
+## Prompt → clip
+
+Read `schema/motion.schema.json` for the parameters. The ops:
+
+| op | does | typical words |
+|---|---|---|
+| `wave` | traveling S-wave along a chain | 游、擺動、甩尾 (`span: [0.5, 1]` = tail only) |
+| `fin_flutter` | fins beat | 鰭、划水 |
+| `translate` | move root (BL units) | 往後縮、衝、彈開 |
+| `rotate` | turn root | 轉頭、回頭 |
+| `scale` | squash/stretch | 被打扁、膨脹、出生 |
+| `shake` | seeded jitter, decays | 被打到、發抖 |
+| `curl` | bend whole chain into a C | 縮成一團、轉彎 |
+| `roll` | roll about body axis | 翻肚、死亡 |
+| `bulge` | swell part of the spine; `to` makes the bulge slide | 鼓肚子、河豚、吞東西、呼吸起伏 |
+
+Words → numbers:
+
+| request | change |
+|---|---|
+| 慢一點 / 快一點 | `retime <clip> 1.5` / `0.7` (keeps `cycles` and amplitudes) |
+| 大力一點 / 小一點 | `amp`, `angle`, `amount` × 1.3–1.5 / × 0.7 |
+| 甩 N 下 | `cycles: N` inside that `at` window |
+| 只有尾巴 | `span: [0.5, 1]`, `amp_profile: {"type":"power","p":1.3}` |
+| 彈回來 | `return: true`, `return_curve: "back_out"` or `"elastic_out"` |
+| 循環 | `loop: true`; periodic ops need `cycles`, whole-clip `at`, no `decay`/`envelope`; others `return: true` |
+
+A wave that starts mid-clip needs `envelope.in` (≥ 3 frames) or it pops.
+
+After a change, show the user the diff, not the whole file.
+
+## Ask the user when
+
+- A marker is below confidence and not confirmed: name it, show `?clip=rest`, ask them to drag it in Blender (or edit `creature.json`). A worm's head/tail and up cannot be guessed from shape.
+- A check fails and parameter changes did not fix it in two tries.
+- The request needs something no op does (e.g. legs, a jaw). Explain why, propose a new op with its parameters, and build it only after a yes: one file in `critter_rig/core/ops/`, import it in `ops/__init__.py`, add its loop case in `tests/test_core.py`, run `python -m critter_rig schema`.
+
+## Performance
+
+Bones are one cost, not the only one. In order of usual impact on mobile: number of creatures on screen × vertices × influences per vertex; whether the engine skins on the GPU and pauses off-screen animation; then bone count and key count.
+
+- `--profile mobile_low` (10 bones, 2 influences, 0.6° keys) for schools and small enemies; `mobile` default; `hero` for close-ups.
+- Override: `--max-bones`, `--max-influences`, `--fin-bones`. Clips do not change: ops work on `u` (0 head → 1 tail), so the same clip fits 6 or 20 spine bones.
+- The report's `notes` say what the budget cut (fins to 1 bone, dorsal/ventral merged, spine shortened).
+
+## Limits (v0.1)
+
+- Single spine creatures only. No legs, no IK.
+- Preview weights are distance-based; final weights come from Blender bone heat.
+- Small fins (e.g. a thin ventral fin) can be missed; add them by hand.

@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "turn_left",
+  "description": "Quick turn to the left: head swings left, body bends into a C, then straightens.",
+  "fps": 30,
+  "frames": 24,
+  "tracks": [
+    { "op": "rotate", "target": "root", "axis": "yaw", "angle": 30, "curve": "ease_out",
+      "at": [0, 9], "return": true, "return_at": [12, 24] },
+    { "op": "curl", "target": "spine", "axis": "yaw", "angle": -55, "curve": "ease_out",
+      "at": [0, 9], "return": true, "return_at": [11, 22],
+      "amp_profile": { "type": "power", "p": 1.0, "min": 0.2 } },
+    { "op": "wave", "axis": "yaw", "amp": 6, "cycles": 1, "at": [8, 24],
+      "amp_profile": { "type": "power", "p": 1.6, "min": 0.15 }, "envelope": { "in": 4, "out": 6 } }
+  ]
+}

@@ -65,7 +65,7 @@
             └──────────────┬──────────────┘
                            │ creature.json / clips/*.json
  ┌──────────────────┐  ┌───▼─────────────────────────┐
- │ Blender 面板     │  │ CLI（blender -b -P cli.py） │ 子指令：analyze / rig / clips / validate / export / run
+ │ Blender 面板     │  │ CLI（python -m critter_rig）│ 子指令：preview / analyze / validate / retime / schema
  │（互動、拖標記點）│  └───┬─────────────────────────┘
  └────────┬─────────┘      │
           └────────────────┤ 呼叫同一套函式
@@ -77,8 +77,20 @@
 └───────────────────┘             └───────────────────┘
 ```
 
-- **core 不依賴 `bpy`**：所有動作數學（op 評估、緩動曲線、組合規則）是純函式，可以不開 Blender、直接用 pytest 測試。
-- **blender 層**只負責與場景互動：讀模型、放標記點、建骨架、寫權重、把 core 的評估結果 bake 成關鍵影格、算圖、匯出。
+- **core 不依賴 `bpy`**：所有動作數學（op 評估、緩動曲線、組合規則）是純函式，可以不開 Blender、直接用標準函式庫 `unittest` 測試（不需安裝任何套件，Blender 內建的 Python 也能跑）。
+- **分析、標記點、骨架、預覽權重、`.glb` 匯出也是純 Python**（`critter_rig/geometry`、`critter_rig/io`），所以整條流程不開 Blender 也能跑出可播放的 `.glb`（「預覽路徑」，見 §5.1）。
+- **blender 層**只剩與場景互動的薄薄一層：讀模型進場景、把標記點變成可拖拉的物件、用 Blender 的 bone heat 算正式權重、把 core 的評估結果 bake 成關鍵影格、算圖、匯出。
+
+### 5.1 預覽路徑（不需 Blender）
+
+```
+模型 .glb/.obj → analyze（標記點＋信心值）→ rig（骨架、依預算）→ 預覽權重（依距離）
+→ clips 評估 → 檢查 → 關鍵影格精簡 → .glb（含 extras）→ 讀回比對 → viewer/（three.js）
+```
+
+- 指令：`python -m critter_rig preview <模型> [--profile mobile_low|mobile|hero]`，或 `--kind fish|eel|snake|worm|fish_nodorsal` 用內建測試生物。
+- **預覽權重只供預覽**：依骨頭距離計算，鰭與身體交界、厚身體的扭轉處會比 Blender bone heat 粗糙；正式產出以 Blender 層的權重為準。報表與 `.glb` extras 都會標示 `preview_skinning`。
+- 動作、骨架、標記點的結果與 Blender 路徑共用同一份程式，所以在預覽路徑上調好的 clip，換到 Blender 路徑不需要再改。
 - **面板與 CLI 只是兩個入口**：兩者都呼叫 blender 層的同一組函式，結果必須一致。
 - Blender MCP 為選用：即時看 viewport 時才用；批次與日常流程一律走無頭 CLI，以節省 token。
 
@@ -299,10 +311,10 @@
 
 1. 每個 track 對每根受影響的骨頭產生一個「局部增量」：旋轉（Euler，度）、位移、縮放。
 2. 同一根骨頭上的多個 track：
-   - 旋轉增量**相加**（骨頭旋轉模式固定為 `XYZ` Euler；動作幅度以小角度為主，相加順序不影響結果）；
+   - 旋轉增量以 Euler 角（度）**逐軸相加**（yaw = 局部 Z、pitch = 局部 X、roll = 局部 Y），所以 track 的順序不影響結果；
    - 位移增量相加；
    - 縮放增量相乘。
-3. 增量疊加在綁骨時的靜止姿勢上。
+3. 增量疊加在綁骨時的靜止姿勢上：骨頭旋轉模式固定為 Blender 的 `XYZ` Euler，也就是 `R = Rz · Ry · Rx`（四元數 `q = qz * qy * qx`，先轉 X）；局部姿勢 `q_local = q_rest * q_delta`。root 的位移以身長（BL）為單位：`loc = delta.loc × BL`。
 4. 評估結果只取決於 clip JSON、`creature.json` 與 `seed`；同樣的輸入必得到完全相同的輸出（測試中以雜湊比對）。
 
 ### 8.5 迴圈保證
@@ -382,18 +394,20 @@ class Wave(Op):
 
 ## 12. 手機預算（`thresholds.json` 預設值）
 
-```json
-{
-  "bones": { "max": 16, "spine_max": 10, "spine_min": 5, "fin_max_per_chain": 3 },
-  "skin": { "max_influences": 4, "min_weight": 0.01 },
-  "keys": { "fps": 30, "reduce_tolerance_deg": 0.25, "max_clip_frames": 120 },
-  "loop": { "seam_rot_deg": 0.5, "seam_loc_bl": 0.001 },
-  "limits": { "spine_joint_deg": 45 },
-  "markers": { "min_confidence": 0.7 }
-}
-```
+效能設定分成三個 profile，用 `--profile` 選，預設 `mobile`：
 
-以上數字是起點，需依目標機型與實際的魚群數量校正。
+| profile | 骨頭上限 | 脊椎節數（上限／下限） | 每個頂點受幾根骨頭影響 | 關鍵影格精簡容差 | 適用 |
+|---|---|---|---|---|---|
+| `mobile_low` | 10 | 6／4 | 2 | 0.6° | 同畫面大量（魚群、小怪） |
+| `mobile` | 16 | 10／5 | 4 | 0.25° | 一般角色 |
+| `hero` | 32 | 20／8 | 4 | 0.1° | 主角、特寫、Boss |
+
+- 個別覆寫：`--max-bones N`、`--max-influences 1..4`、`--fin-bones N`（每條鰭幾根骨頭）。
+- 預算不夠時依序刪減：每條鰭先縮成 1 根 → 背鰭、腹鰭併入脊椎（不另外長骨頭）→ 脊椎減節，直到 `spine_min`；仍放不下就失敗並說明原因。每一步都寫進報表 `notes`。
+- 動作 JSON 不受影響：op 依 `u`（0 頭 → 1 尾）作用，同一份 clip 套在 6 節或 20 節脊椎上都成立。
+- 其餘門檻不分 profile：`fps 30`、`max_clip_frames 120`、迴圈接縫 0.5°／0.001 BL、脊椎關節上限 45°、標記點信心門檻 0.7、匯出讀回誤差 = 精簡容差 ＋ 0.05°。
+
+以上數字是起點，需依目標機型與實際的魚群數量校正。骨頭數只是效能的一部分，同樣重要的還有：頂點數、每頂點骨頭數、同畫面隻數、引擎是否用 GPU skinning／instancing、動畫是否在畫面外暫停更新。
 
 ## 13. Blender 面板（v0.1 最小版）
 
@@ -413,9 +427,9 @@ v0.1 的面板不做：動作參數的滑桿編輯、曲線編輯器、自訂 gi
 `skill/critter-rig/SKILL.md` 規定：
 
 1. **只寫 JSON**：Claude 只能新增或修改 `clips/*.json` 與 `creature.json`；禁止用 `bpy` 直接寫關鍵影格。
-2. **先驗證再生成**：先跑 `clips --dry-run`（只做 Schema 驗證與 core 評估），通過後才 bake。
+2. **先驗證再生成**：先跑 `python -m critter_rig validate`（Schema 與規則），通過後才 `preview`／bake。
 3. **省 token**：預設只讀 `report.json` 的摘要；需要判斷外觀時才看縮圖條，不看逐格截圖。
-4. **翻譯原則**：口語描述 → 對應的 op 與參數，例如「慢一點」→ 降低 `cycles` 或拉長 `frames`；「大力一點」→ 提高 `amp`。
+4. **翻譯原則**：口語描述 → 對應的 op 與參數，例如「慢一點」→ `python -m critter_rig retime <clip> 1.5`（拉長所有影格區間，保留 `cycles` 與幅度）；「大力一點」→ 提高 `amp`／`angle`。
 5. **需要問人的情況**：有低信心且未確認的標記點（出示標註圖，請使用者在 Blender 裡拖拉修正）、驗證失敗且調參數無法解決、需求超出現有 op。
 6. **需要新 op 時**：先向使用者說明現有 op 做不到的原因，並提出新 op 的設計（含參數）；使用者同意後才依 §8.6 實作，含測試與文件。
 7. **Blender MCP 為選用**：只有使用者想即時看 viewport 時才用；其餘一律走 CLI。
@@ -424,27 +438,24 @@ v0.1 的面板不做：動作參數的滑桿編輯、曲線編輯器、自訂 gi
 
 ```
 critter-rig/
-  core/              純 Python：schema、op、曲線、評估（不 import bpy）
-    ops/
-  blender/           bpy：analyze、markers、rig、skin、bake、validate、export、report
-    addon/           Blender 擴充套件：面板（只呼叫 blender/ 的函式）
-  cli.py             blender -b -P cli.py -- <子指令>
-  schema/
-    motion.schema.json
-    creature.schema.json
-  presets/clips/     預設動作組
-  thresholds.json
+  critter_rig/               Python 套件，只用標準函式庫
+    core/                    schema、op、曲線、評估、關鍵影格精簡（不 import bpy）
+      ops/                   一個 op 一個檔案
+    geometry/                網格、測試生物產生器、analyze、rig、預覽權重
+    io/                      .glb 讀寫、.obj 讀取
+    pose.py  checks.py  pipeline.py  cli.py
+    blender/                 （M1 起）bpy 薄層：場景、bone heat 權重、bake、匯出
+  schema/motion.schema.json  由 op 定義產生（`python -m critter_rig schema`）
+  presets/clips/             預設動作組
+  examples/clips/            prompt 範例產出的 clip
+  thresholds.json            含 profile
   skill/critter-rig/SKILL.md
-  viewer/            three.js 預覽頁
-  examples/
-    make_test_creatures.py   以程式產生測試用的魚、鰻、蛇網格
-  tests/
-    core/            pytest，不需 Blender
-    blender/         整合測試，以無頭 Blender 執行
-  docs/
-    ops.md
-    engines.md
+  viewer/                    three.js 預覽頁
+  tests/                     unittest，不需 Blender
+  docs/blender-smoke-test.md 在裝了 Blender 的電腦上的驗收清單
 ```
+
+指令：`python -m critter_rig {preview, analyze, validate, retime, schema, make, profiles}`；在 Blender 內為 `blender -b --python-expr "import critter_rig.cli as c; c.main([...])"`。
 
 ## 16. 測試素材與授權原則
 
@@ -457,7 +468,7 @@ critter-rig/
 
 | 里程碑 | 內容 | 完成條件 |
 |---|---|---|
-| **M0** | core：schema、8 個 op、組合規則、曲線；測試網格產生器（可產生帶不同鰭組合的魚、鰻、蛇） | pytest 全過；迴圈與可重現性測試涵蓋每個 op；同一份 clip 在不同脊椎節數的骨架上評估結果一致（依 `u`） |
+| **M0** | core：schema、8 個 op、組合規則、曲線；測試網格產生器（可產生帶不同鰭組合的魚、鰻、蛇）。另外先做了不需 Blender 的預覽路徑（analyze、rig、預覽權重、.glb、viewer），M1–M3 的 Blender 部分改成在它之上加薄層 | `python -m unittest discover -s tests -t .` 全過；迴圈與可重現性測試涵蓋每個 op；同一份 clip 在不同脊椎節數的骨架上評估結果一致（依 `u`） |
 | **M1** | analyze、標記點自動放置與信心值、rig、skin（含 voxel 替身備案） | 程式產生的魚、鰻、蛇：標記點與已知的正確位置誤差在門檻內；都能綁好，`unweighted_verts = 0`、`max_influences ≤ 4` |
 | **M2** | clips bake、預設動作組、validate、報表與縮圖條、**Blender 面板** | 三種測試生物的 8 個預設 clip 全部通過檢查；在面板上完成「分析 → 修正一個標記點 → 綁骨 → 套用 → 預覽」 |
 | **M3** | glTF／FBX 匯出、roundtrip、three.js 預覽、Cocos 手動驗證、agent skill | 一條 `run` 指令從模型產出可播放的 `.glb`；Claude 依 prompt 新增一個 clip 並通過驗證 |

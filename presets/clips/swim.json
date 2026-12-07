@@ -1,0 +1,13 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "swim",
+  "description": "Steady swim: a tail-heavy traveling wave plus fin flutter.",
+  "fps": 30,
+  "frames": 30,
+  "loop": true,
+  "tracks": [
+    { "op": "wave", "axis": "yaw", "amp": 14, "cycles": 1, "wavelength": 1.1,
+      "amp_profile": { "type": "power", "p": 1.6, "min": 0.15 } },
+    { "op": "fin_flutter", "target": "fins", "amp": 18, "cycles": 2, "lr_phase": 0 }
+  ]
+}

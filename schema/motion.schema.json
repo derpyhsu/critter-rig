@@ -1,0 +1,1076 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/derpyhsu/critter-rig/schema/motion.schema.json",
+  "title": "critter-rig clip",
+  "description": "One animation clip built from ops. Angles in degrees, distances in BL (body lengths), time in frames. Rules checked by the validator, not by this schema: 'at' and 'return_at' must end at or before 'frames'; wave/fin_flutter/shake need exactly one of cycles or freq_hz; in loop clips: wave and fin_flutter use cycles over the whole clip, with no decay or envelope; translate/rotate/scale/curl/roll must set return: true; shake needs cycles over the whole clip, or an envelope with in > 0 and out > 0; return_at needs return: true and must start at or after 'at' ends.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "frames",
+    "tracks"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]+$"
+    },
+    "description": {
+      "type": "string",
+      "description": "Free text, e.g. the prompt this clip came from."
+    },
+    "fps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 240,
+      "default": 30
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "loop": {
+      "type": "boolean",
+      "default": false
+    },
+    "root_policy": {
+      "enum": [
+        "in_place",
+        "free"
+      ],
+      "default": "in_place"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "title": "bulge",
+            "description": "Swell or pinch part of the body (scale on spine bones). The scale stays local: bones behind the bulge are not enlarged.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "amount"
+            ],
+            "properties": {
+              "op": {
+                "const": "bulge"
+              },
+              "target": {
+                "enum": [
+                  "spine"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "spine"
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0.2,
+                "maximum": 3,
+                "description": "Scale at the peak: 1.5 = 50% fatter, 0.7 = pinched."
+              },
+              "center": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Where the bulge peaks: u, 0 head -> 1 tail.",
+                "default": 0.5
+              },
+              "to": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Optional: the peak slides from 'center' to here over the whole move (e.g. food going down: center 0.15, to 0.85)."
+              },
+              "width": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1,
+                "description": "Half-width of the bulge in u; the bulge fades to nothing this far from its peak.",
+                "default": 0.25
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "curl",
+            "description": "Bend a chain into an arc. The total angle is split across its bones, so the arc is the same whatever the bone count.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "angle"
+            ],
+            "properties": {
+              "op": {
+                "const": "curl"
+              },
+              "target": {
+                "enum": [
+                  "spine",
+                  "fin_L",
+                  "fin_R",
+                  "fin_D",
+                  "fin_V",
+                  "tail_fin",
+                  "fins"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "spine"
+              },
+              "axis": {
+                "enum": [
+                  "yaw",
+                  "pitch",
+                  "roll"
+                ],
+                "default": "yaw"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -720,
+                "maximum": 720,
+                "description": "Total bend in degrees, shared out along the span."
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              },
+              "span": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Only bones with u inside [u0, u1] (0 head, 1 tail).",
+                "default": [
+                  0,
+                  1
+                ]
+              },
+              "falloff": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5,
+                "description": "Fade width (in u) at span edges that are not 0 or 1.",
+                "default": 0.1
+              },
+              "amp_profile": {
+                "$ref": "#/$defs/amp_profile",
+                "description": "Weight along the chain. Default flat."
+              }
+            }
+          },
+          {
+            "title": "fin_flutter",
+            "description": "Fins flapping or swaying.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "amp"
+            ],
+            "properties": {
+              "op": {
+                "const": "fin_flutter"
+              },
+              "target": {
+                "enum": [
+                  "fins",
+                  "fin_L",
+                  "fin_R",
+                  "fin_D",
+                  "fin_V",
+                  "tail_fin"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "fins"
+              },
+              "axis": {
+                "enum": [
+                  "yaw",
+                  "pitch",
+                  "roll"
+                ],
+                "description": "Override the axis. Default: pitch for fin_L/fin_R, yaw for the rest."
+              },
+              "amp": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 90,
+                "description": "Degrees."
+              },
+              "cycles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Whole cycles inside 'at'. Required in loop clips."
+              },
+              "freq_hz": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 30,
+                "description": "Cycles per second. Non-loop clips only."
+              },
+              "lr_phase": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360,
+                "description": "Phase of fin_R relative to fin_L, degrees. 0 = flap together.",
+                "default": 0
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "envelope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "in": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "out": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "description": "Fade strength in/out over this many frames."
+              }
+            }
+          },
+          {
+            "title": "roll",
+            "description": "Roll the whole creature about its body axis.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "angle"
+            ],
+            "properties": {
+              "op": {
+                "const": "roll"
+              },
+              "target": {
+                "enum": [
+                  "root"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "root"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -720,
+                "maximum": 720,
+                "description": "Degrees about the body axis. 180 = belly up."
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "rotate",
+            "description": "Rotate the root or each bone of a chain by the same angle.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "axis",
+              "angle"
+            ],
+            "properties": {
+              "op": {
+                "const": "rotate"
+              },
+              "target": {
+                "enum": [
+                  "root",
+                  "spine",
+                  "fin_L",
+                  "fin_R",
+                  "fin_D",
+                  "fin_V",
+                  "tail_fin",
+                  "fins"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "root"
+              },
+              "axis": {
+                "enum": [
+                  "yaw",
+                  "pitch",
+                  "roll"
+                ]
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360,
+                "description": "Degrees, applied to every targeted bone (times its span weight)."
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              },
+              "span": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Only bones with u inside [u0, u1] (0 head, 1 tail).",
+                "default": [
+                  0,
+                  1
+                ]
+              },
+              "falloff": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5,
+                "description": "Fade width (in u) at span edges that are not 0 or 1.",
+                "default": 0.1
+              },
+              "amp_profile": {
+                "$ref": "#/$defs/amp_profile",
+                "description": "Weight along the chain. Default flat."
+              }
+            }
+          },
+          {
+            "title": "scale",
+            "description": "Scale the whole creature: pop-in on spawn, squash on hit.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "factor"
+            ],
+            "properties": {
+              "op": {
+                "const": "scale"
+              },
+              "target": {
+                "enum": [
+                  "root"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "root"
+              },
+              "factor": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                ],
+                "description": "Scale reached at the end of 'at': a number or [x, y, z]."
+              },
+              "from": {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                ],
+                "description": "Scale before 'at' (and after a return). Use 0.001, not 0, to pop in.",
+                "default": 1.0
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "shake",
+            "description": "Seeded jitter. Same seed, same shake. Loops need cycles or an envelope.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "amp"
+            ],
+            "properties": {
+              "op": {
+                "const": "shake"
+              },
+              "target": {
+                "enum": [
+                  "root",
+                  "spine",
+                  "fin_L",
+                  "fin_R",
+                  "fin_D",
+                  "fin_V",
+                  "tail_fin",
+                  "fins"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "root"
+              },
+              "amp": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 60,
+                "description": "Peak angle, degrees."
+              },
+              "axes": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "yaw",
+                    "pitch",
+                    "roll"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "default": [
+                  "yaw"
+                ]
+              },
+              "cycles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Whole cycles inside 'at'. Required in loop clips."
+              },
+              "freq_hz": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 30,
+                "description": "Cycles per second. Non-loop clips only."
+              },
+              "decay": {
+                "enum": [
+                  "none",
+                  "linear",
+                  "exp"
+                ],
+                "description": "Fade amplitude over 'at'. Non-loop clips only.",
+                "default": "none"
+              },
+              "span": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Only bones with u inside [u0, u1] (0 head, 1 tail).",
+                "default": [
+                  0,
+                  1
+                ]
+              },
+              "falloff": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5,
+                "description": "Fade width (in u) at span edges that are not 0 or 1.",
+                "default": 0.1
+              },
+              "amp_profile": {
+                "$ref": "#/$defs/amp_profile",
+                "description": "Weight along the chain. Default flat."
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "envelope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "in": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "out": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "description": "Fade strength in/out over this many frames."
+              }
+            }
+          },
+          {
+            "title": "translate",
+            "description": "Move the whole creature (root only). Clips stay in place by default.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "dir",
+              "amount"
+            ],
+            "properties": {
+              "op": {
+                "const": "translate"
+              },
+              "target": {
+                "enum": [
+                  "root"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "root"
+              },
+              "dir": {
+                "enum": [
+                  "forward",
+                  "back",
+                  "up",
+                  "down",
+                  "left",
+                  "right"
+                ],
+                "description": "Direction in creature space."
+              },
+              "amount": {
+                "type": "number",
+                "minimum": -5,
+                "maximum": 5,
+                "description": "Distance in BL (body lengths)."
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "wave",
+            "description": "Traveling sine wave along a chain: the core of swimming.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "amp"
+            ],
+            "properties": {
+              "op": {
+                "const": "wave"
+              },
+              "target": {
+                "enum": [
+                  "spine",
+                  "fin_L",
+                  "fin_R",
+                  "fin_D",
+                  "fin_V",
+                  "tail_fin",
+                  "fins"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "spine"
+              },
+              "axis": {
+                "enum": [
+                  "yaw",
+                  "pitch",
+                  "roll"
+                ],
+                "default": "yaw"
+              },
+              "amp": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 90,
+                "description": "Peak angle per bone, degrees."
+              },
+              "cycles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Whole cycles inside 'at'. Required in loop clips."
+              },
+              "freq_hz": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 30,
+                "description": "Cycles per second. Non-loop clips only."
+              },
+              "wavelength": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 20,
+                "description": "Wave length along the body, in BL. Shorter = more S-bends.",
+                "default": 1.0
+              },
+              "phase": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360,
+                "description": "Degrees.",
+                "default": 0
+              },
+              "decay": {
+                "enum": [
+                  "none",
+                  "linear",
+                  "exp"
+                ],
+                "description": "Fade amplitude over 'at'. Non-loop clips only.",
+                "default": "none"
+              },
+              "span": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Only bones with u inside [u0, u1] (0 head, 1 tail).",
+                "default": [
+                  0,
+                  1
+                ]
+              },
+              "falloff": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5,
+                "description": "Fade width (in u) at span edges that are not 0 or 1.",
+                "default": 0.1
+              },
+              "amp_profile": {
+                "$ref": "#/$defs/amp_profile",
+                "description": "Weight along the chain. Default flat."
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "envelope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "in": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "out": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "description": "Fade strength in/out over this many frames."
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "amp_profile": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "flat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "power"
+            },
+            "p": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "default": 1.0
+            },
+            "min": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "values"
+          ],
+          "properties": {
+            "type": {
+              "const": "points"
+            },
+            "values": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "Amplitude along the chain (u: 0 head, 1 tail)."
+    }
+  }
+}

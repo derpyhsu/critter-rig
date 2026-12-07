@@ -1,0 +1,14 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "idle",
+  "description": "Hovering in place: a slow small wave, a gentle bob, fins paddling.",
+  "fps": 30,
+  "frames": 60,
+  "loop": true,
+  "tracks": [
+    { "op": "wave", "axis": "yaw", "amp": 5, "cycles": 1, "wavelength": 1.3,
+      "amp_profile": { "type": "power", "p": 1.5, "min": 0.1 } },
+    { "op": "translate", "dir": "up", "amount": 0.02, "curve": "ease_in_out", "return": true },
+    { "op": "fin_flutter", "target": "fins", "amp": 12, "cycles": 2, "lr_phase": 90 }
+  ]
+}
