@@ -1,8 +1,8 @@
 # critter-rig v0.2 — 多腳生物（蜘蛛）規格
 
 > 狀態：規格已定案（2026-12-07）：腿 3 節、`mobile` 上限 27 根、預設 `in_place`、螯與觸肢先併入頭胸部。
-> 進度：**L0、L1 完成**。L0：IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`。L1：`gait`、`body_bob`、腳踩住規則（`critter_rig/legs.py`）、`presets/legged/` 的 `walk` 與 `idle`、`foot_slip`／`ground_penetration`／`leg_reach`／`knee_flip` 檢查（量的是精簡關鍵影格後、實際寫進檔案的動畫）。測試在 `tests/test_legs.py`。
-> 尚未做：腿的自動偵測（L2，目前一律使用產生器的正確標記點）、`reach`、`leg_curl`、`leg_cross` 檢查、`root_policy: free` 的步態、其餘預設動作（L3）。
+> 進度：**L0、L1、L2 完成**。L0：IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`。L1：`gait`、`body_bob`、腳踩住規則（`critter_rig/legs.py`）、`presets/legged/` 的 `walk` 與 `idle`、`foot_slip`／`ground_penetration`／`leg_reach`／`knee_flip` 檢查（量的是精簡關鍵影格後、實際寫進檔案的動畫）。L2：`geometry/analyze_legs.py` 從模型找出身體與腿（體素深度分出身體、腿用網格連線分群、短附肢判斷頭端、兩段式門檻依腿的粗細調整），`--body auto|fish|legged`；真實模型 CC0 Fishing Spider（*Dolomedes orion*）減面到 1.5 萬頂點後全部檢查通過。測試在 `tests/test_legs.py`。
+> 尚未做：`reach`、`leg_curl`、`leg_cross` 檢查、`root_policy: free` 的步態、其餘預設動作、agent skill 更新、Cocos 驗證（L3）。
 > 與 v0.1 的關係：沿用 `SPEC.md` 的生物空間、BL 單位、影格語意、組合規則、op 外掛介面、檢查與匯出流程；本文件只寫新增與不同的部分。
 
 ## 1. 一句話
@@ -74,7 +74,7 @@
 
 ### 5.1 分析步驟
 
-1. **上方與地面**：上方沿用 v0.1 的規則（預設信任檔案的上方軸向）。腳尖是模型最低的一群點，地面 ＝ 腳尖的平均高度。地面高度寫進 `creature.json`，IK 以它為準。
+1. **上方與地面**：上方沿用 v0.1 的規則（預設信任檔案的上方軸向）。腳尖是模型最低的一群點，地面 ＝ 最低那隻腳尖的高度（掃描標本的腳尖高低不一，取平均會讓最低的腳一開始就「穿地」）。地面高度寫進 `creature.json`，IK 以它為準。
 2. **身體**：去掉細長的突出物後，剩下最粗的連通區域就是身體；身體方向取其 PCA 主軸，頭端依粗細分布判斷（頭胸部通常比腹部小、且腿多半長在頭胸部）。
 3. **腿**：從身體往外突出、細長、末端接近地面的頂點群集。依「繞身體中心的角度」排序後分成左右兩側、由前往後編號。左右兩側的數量必須相同，否則降低信心值並標紅。
 4. **膝蓋**：沿每條腿的中心線，取離地面最高的點（蜘蛛的腿是拱起來的）。
@@ -181,7 +181,7 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 |---|---|---|
 | **L0** | 測試蜘蛛產生器、骨架範本、IK 解算器（純 Python） | IK 單元測試：可達目標誤差 < 0.001 BL、不可達時拉直且有回報；以產生器的正確標記點（`--use-truth`）能綁好骨、`unweighted_verts = 0` |
 | **L1** | `gait`、腳踩住規則、`idle` 與 `walk` 兩個 clip、新檢查 | 測試蜘蛛的 `walk` 通過 `foot_slip`、`ground_penetration`、`knee_flip`、迴圈接縫；在 Blender 目檢腳不打滑 |
-| **L2** | 腿的自動偵測與標記點 | 產生器的各種變化（長腳、短腳、6 腳、10 腳）偵測誤差在門檻內；真實蜘蛛模型實測一次 |
+| **L2** | 腿的自動偵測與標記點 | 產生器的各種變化（長腳、短腳、6 腳、10 腳）偵測誤差在門檻內（腿根 0.12、膝蓋 0.04、腳尖 0.02、身體 0.04 BL；旋轉、平移、縮放後仍成立）；真實蜘蛛模型實測一次 |
 | **L3** | 其餘預設動作、`reach`、`leg_curl`、agent skill 更新、Cocos 匯入驗證 | 一條 `run` 指令從蜘蛛模型產出可播放的 `.glb`；Claude 依 prompt 新增一個多腳 clip 並通過檢查 |
 
 ## 12. 未決事項

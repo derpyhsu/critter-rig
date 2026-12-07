@@ -13,7 +13,6 @@ import sys
 
 from . import pipeline
 from .core import clip as clipmod
-from .geometry import analyze as analyzemod
 from .geometry import creatures
 from .io import glb_read
 
@@ -98,7 +97,7 @@ def cmd_make(a):
 
 def cmd_analyze(a):
     mesh = glb_read.load_model(a.model, up=a.up)
-    an = analyzemod.analyze(mesh)
+    an = pipeline.analyze_model(mesh, a.body)
     cj = an.creature_json(mesh.name)
     out = a.out or os.path.splitext(a.model)[0] + ".creature.json"
     with open(out, "w", encoding="utf-8") as f:
@@ -129,7 +128,7 @@ def cmd_preview(a):
     out = a.out or os.path.join(OUT, f"{name}.glb")
     report = pipeline.run(out, model=a.model, kind=a.kind, creature=a.creature,
                           clip_paths=a.clips, th=th, use_truth=a.use_truth,
-                          fin_bones=a.fin_bones, up=a.up, strict=a.strict)
+                          fin_bones=a.fin_bones, up=a.up, strict=a.strict, body=a.body)
     base = os.path.splitext(out)[0]
     with open(base + ".creature.json", "w", encoding="utf-8") as f:
         json.dump(report["creature"], f, indent=2, ensure_ascii=False)
@@ -200,12 +199,15 @@ def main(argv=None):
     p.add_argument("--use-truth", action="store_true", help="built-in creatures: skip analysis")
     p.add_argument("--up", choices=("z", "y"), default="z", help=".obj up axis")
     p.add_argument("--strict", action="store_true", help="stop when markers are low confidence")
+    p.add_argument("--body", choices=pipeline.BODIES, default="auto",
+                   help="auto: find legs if there are any (spiders, insects), else one spine (fish)")
     p.set_defaults(fn=cmd_preview)
 
     p = sub.add_parser("analyze", help="place markers on a model -> creature.json")
     p.add_argument("model")
     p.add_argument("--out")
     p.add_argument("--up", choices=("z", "y"), default="z")
+    p.add_argument("--body", choices=pipeline.BODIES, default="auto")
     p.set_defaults(fn=cmd_analyze)
 
     p = sub.add_parser("validate", help="check clip JSON files")

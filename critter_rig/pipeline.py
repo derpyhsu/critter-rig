@@ -18,6 +18,7 @@ from .core import keys as keymod
 from .core import mathutil as M
 from .core.evaluate import evaluate
 from .geometry import analyze as analyzemod
+from .geometry import analyze_legs
 from .geometry import creatures
 from .geometry import rig as rigmod
 from .geometry import skin as skinmod
@@ -75,7 +76,25 @@ def _markers_from(source):
     return out
 
 
-def prepare(model=None, kind=None, creature=None, use_truth=False, up="z"):
+BODIES = ("auto", "fish", "legged")
+
+
+def analyze_model(mesh, body="auto"):
+    """Markers for a model in creature space. body: 'auto' tries the legged
+    analysis first (spec-v0.2-legs §5) and falls back to the single-spine one
+    when fewer than 6 legs are found; 'fish' or 'legged' forces one."""
+    if body not in BODIES:
+        raise ValueError(f"body must be one of {', '.join(BODIES)}")
+    if body in ("auto", "legged"):
+        an = analyze_legs.analyze(mesh, up=(0.0, 0.0, 1.0))
+        if an is not None:
+            return an
+        if body == "legged":
+            raise ValueError("no legs found (needs at least 6 long, thin parts growing from the body)")
+    return analyzemod.analyze(mesh, up=(0.0, 0.0, 1.0))
+
+
+def prepare(model=None, kind=None, creature=None, use_truth=False, up="z", body="auto"):
     """Load or make the mesh and get markers in creature space.
 
     Returns (mesh in creature space, markers, body_length, creature_json, notes).
@@ -98,9 +117,6 @@ def prepare(model=None, kind=None, creature=None, use_truth=False, up="z"):
         markers = _markers_from(cj)
         notes.append(f"markers from {os.path.basename(creature)}")
         return mesh, markers, cj.get("body_length"), cj, notes
-    if truth and kind in creatures.LEGGED and not use_truth:
-        use_truth = True
-        notes.append("leg detection is not built yet (spec-v0.2-legs L2): using the generator's markers")
     if use_truth and truth:
         markers = _markers_from(truth)
         notes.append("markers: true positions from the generator (analysis skipped)")
@@ -108,7 +124,7 @@ def prepare(model=None, kind=None, creature=None, use_truth=False, up="z"):
               "markers": {k: {"pos": list(v["pos"]), "confidence": 1.0, "confirmed": True}
                           for k, v in markers.items()}}
         return mesh, markers, truth["body_length"], cj, notes
-    an = analyzemod.analyze(mesh, up=(0.0, 0.0, 1.0))
+    an = analyze_model(mesh, body)
     rot = an.rotation()
     mesh = mesh.transformed(rot, M.scale(M.mat3_vec(rot, an.frame["origin"]), -1.0))
     notes.extend(an.notes)
@@ -234,9 +250,9 @@ def roundtrip(path, full_clips, th):
 
 
 def run(out_path, model=None, kind=None, creature=None, clip_paths=None, th=None,
-        use_truth=False, fin_bones=1, up="z", strict=False):
+        use_truth=False, fin_bones=1, up="z", strict=False, body="auto"):
     th = th or load_thresholds()
-    mesh, markers, bl, cj, notes = prepare(model, kind, creature, use_truth, up)
+    mesh, markers, bl, cj, notes = prepare(model, kind, creature, use_truth, up, body)
     legged = bool(rigmod.legs_in({k: v["pos"] for k, v in markers.items()}))
     clips = load_clips(clip_paths or [DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS])
     low = low_confidence(markers, th)

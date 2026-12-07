@@ -89,9 +89,14 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
         # jump between neighbouring vertices (no tearing where fins meet body).
         outside = smoothstep(1.0 * r_body, 1.3 * r_body + 0.004 * bl, d)
         if nl is not None:
+            # Legs: weight grows with the distance along the leg from its root
+            # (0 at the root, full after 12% of the leg). Body shape is not
+            # used: a flat, wide body would look "outside" itself and pull
+            # neighbouring legs onto its surface. The reach is wide enough for
+            # thick, curved real legs around their straight bones.
             chain, v, dl = nl
-            near = 1.0 - smoothstep(0.06 * bl, 0.12 * bl, dl)
-            wl = near * max(outside, smoothstep(0.02, 0.15, v))
+            near = 1.0 - smoothstep(0.15 * bl, 0.3 * bl, dl)
+            wl = near * smoothstep(0.0, 0.12, v)
             if wl > 0.0:
                 if wl > 0.5:
                     leg_counts[chain] += 1

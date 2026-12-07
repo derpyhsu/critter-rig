@@ -34,7 +34,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。v0.2 的多腳生物（開發中：已經會 `walk` 走路與 `idle` 待機，腳會踩住地面；還不會從真實模型自動找出腿）：`spider`、`spider_long`、`insect`、`crab`，見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
+打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。v0.2 的多腳生物（開發中：已經會 `walk` 走路與 `idle` 待機，腳會踩住地面；也會從真實模型自動找出腿，已用 CC0 蜘蛛掃描模型實測）：`spider`、`spider_long`、`insect`、`crab`，見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
 
 用自己的模型：
 
@@ -42,6 +42,7 @@ python -m http.server 8765
 python -m critter_rig preview path/to/fish.glb
 python -m critter_rig preview path/to/fish.glb --up y            # 結果側躺時加這個
 python -m critter_rig preview path/to/fish.glb --profile mobile_low
+python -m critter_rig preview path/to/spider.glb                  # 會自動找出腿（--body auto）
 ```
 
 輸出 `out/<name>.glb`、`out/<name>.report.json`（檢查結果與說明）、`out/<name>.creature.json`（標記點）。標記點標紅時，改 `creature.json` 裡的位置，再加 `--creature out/<name>.creature.json` 重跑。

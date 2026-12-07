@@ -1,0 +1,434 @@
+"""Find the body and the legs of a legged creature (spec-v0.2-legs §5).
+
+Pure Python, no bpy. Steps:
+  1. Voxelize the mesh as a solid (surface voxels, closed by one dilation,
+     then everything the outside cannot reach).
+  2. Depth of every solid voxel (steps to the outside). Legs are thin, so
+     nothing in a leg is deep; the body is thick. Voxels deep enough form the
+     body core; growing the core back by that depth gives the body.
+  3. Vertices outside the body, joined by mesh edges, fall into groups: each
+     long group is a leg, short ones (pedipalps, spinnerets) are noted and
+     skipped.
+  4. Body axis by PCA across the up axis; the head is the end the legs grow
+     from (spiders and insects carry their legs on the front body part).
+  5. Per leg: root (where it leaves the body), tip (farthest along the leg),
+     knee (highest point of the leg's middle). Legs are numbered front to back
+     on each side; left/right counts and mirror symmetry set the confidences.
+
+Returns an analyze.Analysis (creature space: head -Y, up +Z, left +X), or None
+when the model does not look legged (fewer than 6 legs found).
+"""
+
+import heapq
+import math
+from collections import deque
+
+from ..core import mathutil as M
+from .analyze import Analysis, _principal_2d
+from .skin import weld
+
+RES = 96                 # voxels along the longest side
+MIN_LEGS = 6
+LEG_MIN_FRACTION = 0.45  # a group shorter than this x the longest is not a leg
+
+
+# --- voxels ----------------------------------------------------------------------
+
+class _Grid:
+    def __init__(self, lo, hi, res):
+        size = max(h - l for h, l in zip(hi, lo))
+        self.h = size / res
+        self.lo = tuple(l - 2 * self.h for l in lo)
+        self.n = tuple(int(math.ceil((h - l) / self.h)) + 5 for h, l in zip(hi, lo))
+        self.cells = bytearray(self.n[0] * self.n[1] * self.n[2])
+
+    def key(self, p):
+        i = min(self.n[0] - 1, max(0, int((p[0] - self.lo[0]) / self.h)))
+        j = min(self.n[1] - 1, max(0, int((p[1] - self.lo[1]) / self.h)))
+        k = min(self.n[2] - 1, max(0, int((p[2] - self.lo[2]) / self.h)))
+        return (i * self.n[1] + j) * self.n[2] + k
+
+    def neighbors(self, c):
+        nx, ny, nz = self.n
+        k = c % nz
+        j = (c // nz) % ny
+        i = c // (ny * nz)
+        if i > 0:
+            yield c - ny * nz
+        if i < nx - 1:
+            yield c + ny * nz
+        if j > 0:
+            yield c - nz
+        if j < ny - 1:
+            yield c + nz
+        if k > 0:
+            yield c - 1
+        if k < nz - 1:
+            yield c + 1
+
+
+def _solid(mesh, grid):
+    """Mark surface voxels (1), close one-voxel gaps, flood the outside (2);
+    return the set of solid voxels (surface and inside)."""
+    pos = mesh.positions
+    h = grid.h
+    cells = grid.cells
+    for a, b, c in mesh.triangles:
+        pa, pb, pc = pos[a], pos[b], pos[c]
+        longest = max(M.dist(pa, pb), M.dist(pb, pc), M.dist(pc, pa))
+        n = max(1, int(math.ceil(longest / (0.5 * h))))
+        for u in range(n + 1):
+            for v in range(n + 1 - u):
+                w = n - u - v
+                p = ((pa[0] * u + pb[0] * v + pc[0] * w) / n,
+                     (pa[1] * u + pb[1] * v + pc[1] * w) / n,
+                     (pa[2] * u + pb[2] * v + pc[2] * w) / n)
+                cells[grid.key(p)] = 1
+    surface = [i for i, v in enumerate(cells) if v == 1]
+    for c in surface:                       # close pinholes in scanned meshes
+        for d in grid.neighbors(c):
+            cells[d] = 1
+    q = deque([0])
+    cells[0] = 2
+    while q:
+        c = q.popleft()
+        for d in grid.neighbors(c):
+            if cells[d] == 0:
+                cells[d] = 2
+                q.append(d)
+    return {i for i, v in enumerate(cells) if v != 2}
+
+
+def _depth(solid, grid):
+    depth = {}
+    q = deque()
+    for c in solid:
+        if any(d not in solid for d in grid.neighbors(c)):
+            depth[c] = 1
+            q.append(c)
+    while q:
+        c = q.popleft()
+        for d in grid.neighbors(c):
+            if d in solid and d not in depth:
+                depth[d] = depth[c] + 1
+                q.append(d)
+    return depth
+
+
+def _ijk(c, grid):
+    nz, ny = grid.n[2], grid.n[1]
+    return (c // (ny * nz), (c // nz) % ny, c % nz)
+
+
+def _center(c, grid):
+    i, j, k = _ijk(c, grid)
+    return (grid.lo[0] + (i + 0.5) * grid.h, grid.lo[1] + (j + 0.5) * grid.h, grid.lo[2] + (k + 0.5) * grid.h)
+
+
+def _balls(core, depth, allowed, grid, extra=1):
+    """Union of balls around core voxels, each as big as its own depth (+extra):
+    rebuilds the thick body without running out along the thin legs.
+    Multi-source BFS that remembers which core voxel each cell came from."""
+    origin = {c: c for c in core}
+    radius = {c: depth[c] + extra for c in core}
+    q = deque(core)
+    while q:
+        c = q.popleft()
+        o = origin[c]
+        oi, oj, ok = _ijk(o, grid)
+        r2 = radius[o] ** 2
+        for d in grid.neighbors(c):
+            if d in origin or d not in allowed:
+                continue
+            di, dj, dk = _ijk(d, grid)
+            if (di - oi) ** 2 + (dj - oj) ** 2 + (dk - ok) ** 2 <= r2:
+                origin[d] = o
+                q.append(d)
+    return set(origin)
+
+
+# --- mesh helpers ------------------------------------------------------------------
+
+def _adjacency(mesh, ids, n):
+    """Edges between welded vertices: glTF splits a vertex wherever UVs or
+    normals change, which would cut every leg into islands."""
+    adj = [set() for _ in range(n)]
+    for a, b, c in mesh.triangles:
+        a, b, c = ids[a], ids[b], ids[c]
+        adj[a].update((b, c))
+        adj[b].update((a, c))
+        adj[c].update((a, b))
+    for i, s in enumerate(adj):
+        s.discard(i)
+    return adj
+
+
+def _components(vertices, adj):
+    left = set(vertices)
+    out = []
+    while left:
+        start = left.pop()
+        comp, stack = [start], [start]
+        while stack:
+            v = stack.pop()
+            for w in adj[v]:
+                if w in left:
+                    left.discard(w)
+                    comp.append(w)
+                    stack.append(w)
+        out.append(comp)
+    return out
+
+
+def _geodesic(sources, members, adj, pos):
+    """Dijkstra along mesh edges inside `members`, from all `sources` at 0."""
+    dist = {s: 0.0 for s in sources}
+    heap = [(0.0, s) for s in sources]
+    while heap:
+        d, v = heapq.heappop(heap)
+        if d > dist.get(v, math.inf):
+            continue
+        for w in adj[v]:
+            if w in members:
+                nd = d + M.dist(pos[v], pos[w])
+                if nd < dist.get(w, math.inf):
+                    dist[w] = nd
+                    heapq.heappush(heap, (nd, w))
+    return dist
+
+
+def _centerline(comp, dist, pos, n=24):
+    """Leg centerline: mean position of vertices in n bins of distance from the root."""
+    far = max(dist[v] for v in comp if v in dist)
+    bins = [[] for _ in range(n)]
+    for v in comp:
+        if v in dist:
+            bins[min(n - 1, int(dist[v] / far * n))].append(pos[v])
+    line = []
+    for b in bins:
+        if b:
+            line.append(tuple(sum(p[i] for p in b) / len(b) for i in range(3)))
+    return line, far
+
+
+def _attach(exit_, core, skin_w, half_width):
+    """Where a leg is hinged on the body: on the surface of the body core
+    (core + its skin) facing the point where the leg leaves the body, but not
+    further out than 85% of the body's half-width there."""
+    k = min(core, key=lambda q: M.dist2(q, exit_) if hasattr(M, "dist2") else M.dist(q, exit_))
+    d = M.sub(exit_, k)
+    n = M.norm(d)
+    root = exit_ if n <= skin_w else M.add(k, M.scale(d, skin_w / n))
+    hw = half_width(root[1])
+    if hw > 0 and abs(root[0]) > 0.85 * hw:
+        root = (math.copysign(0.85 * hw, root[0]), root[1], root[2])
+    return root
+
+
+def _split(t, depth, solid, grid, vkey, adj, pos):
+    """Body = balls around voxels at least t deep; legs = long groups of the
+    vertices outside it. Returns (core, body cells, body vertices, legs,
+    short groups) or None."""
+    core = {c for c, d in depth.items() if d >= t}
+    if not core:
+        return None
+    body_cells = _balls(core, depth, solid, grid)
+    body_v = [i for i, k in enumerate(vkey) if k in body_cells]
+    rest_v = [i for i, k in enumerate(vkey) if k not in body_cells]
+    if len(body_v) < 20:
+        return None
+    body_set = set(body_v)
+    groups = []
+    for comp in _components(rest_v, adj):
+        members = set(comp)
+        roots = [v for v in comp if any(w in body_set for w in adj[v])]
+        if not roots:
+            continue                                  # a loose piece, not attached
+        dist = _geodesic(roots, members, adj, pos)
+        if len(dist) < 8:
+            continue
+        line, length = _centerline(comp, dist, pos)
+        if len(line) < 4:
+            continue
+        groups.append({"v": comp, "line": line, "length": length})
+    if not groups:
+        return None
+    longest = max(g["length"] for g in groups)
+    legs = [g for g in groups if g["length"] >= LEG_MIN_FRACTION * longest]
+    shorts = [g for g in groups if g["length"] < LEG_MIN_FRACTION * longest]
+    if len(legs) < MIN_LEGS:
+        return None
+    return core, body_cells, body_v, legs, shorts
+
+
+# --- main ----------------------------------------------------------------------------
+
+def analyze(mesh, up=(0.0, 0.0, 1.0)):
+    U = M.normalize(up)
+    pos = mesh.positions
+    lo = tuple(min(p[i] for p in pos) for i in range(3))
+    hi = tuple(max(p[i] for p in pos) for i in range(3))
+    grid = _Grid(lo, hi, RES)
+    solid = _solid(mesh, grid)
+    depth = _depth(solid, grid)
+    if not depth:
+        return None
+    dmax = max(depth.values())
+    size = max(h - l for h, l in zip(hi, lo))
+    ids, n_ids = weld(pos, size)
+    upos = [None] * n_ids
+    for v, i in enumerate(ids):
+        upos[i] = pos[v]
+    pos = upos                      # from here on, welded vertices
+    vkey = [grid.key(p) for p in pos]
+    adj = _adjacency(mesh, ids, n_ids)
+
+    # Pass 1 with a depth threshold from the body alone; then measure how
+    # thick the legs found really are and, if needed, raise the threshold
+    # above them and split again: thick legs (a real spider's femurs) would
+    # otherwise count as body and the legs found would start at the knee.
+    t = max(3, int(round(0.4 * dmax)))
+    split = _split(t, depth, solid, grid, vkey, adj, pos)
+    if split is None:
+        return None
+    leg_depth = max((depth.get(vkey[v], 0) for g in split[3] for v in g["v"]), default=0)
+    t2 = min(dmax - 1, max(t, leg_depth + 2))
+    if t2 > t:
+        again = _split(t2, depth, solid, grid, vkey, adj, pos)
+        if again is not None and len(again[3]) >= MIN_LEGS:
+            t, split = t2, again
+    core, body_cells, body_v, legs, shorts = split
+    short = len(shorts)
+
+    notes = []
+    # Body axis from the core only (the thick parts: legs never reach that
+    # deep), PCA across the up axis. Body vertices near the legs would tilt it.
+    bp = [_center(k, grid) for k in core]
+    c = tuple(sum(p[i] for p in bp) / len(bp) for i in range(3))
+    e1 = M.normalize(M.cross(U, (1.0, 0.0, 0.0)) if abs(U[0]) < 0.9 else M.cross(U, (0.0, 1.0, 0.0)))
+    e2 = M.cross(U, e1)
+    (a1, a2), l1, l2 = _principal_2d([(M.dot(M.sub(p, c), e1), M.dot(M.sub(p, c), e2)) for p in bp])
+    A = M.normalize(M.add(M.scale(e1, a1), M.scale(e2, a2)))
+    # Head. Short appendages (pedipalps, chelicerae, antennae) sit at the head:
+    # when there are a few and they are all near one end, that end is the head.
+    # Otherwise the legs vote: they grow from the front body part. Orient A to
+    # point from head to tail.
+    ext = [M.dot(M.sub(p, c), A) for p in bp]
+    half_len = 0.5 * (max(ext) - min(ext)) or 1.0
+    cue = [M.dot(M.sub(g["line"][0], c), A) / half_len for g in shorts]
+    if 1 <= len(cue) <= 4 and (all(v < -0.4 for v in cue) or all(v > 0.4 for v in cue)):
+        if cue[0] > 0:
+            A = M.scale(A, -1.0)
+        head_conf = 0.85
+        notes.append(f"head: the end with the {len(cue)} short appendages")
+    else:
+        along = [M.dot(M.sub(g["line"][0], c), A) for g in legs]
+        front_votes = sum(1 for a in along if a < 0)
+        if front_votes < len(along) / 2:
+            A = M.scale(A, -1.0)
+            front_votes = len(along) - front_votes
+        head_conf = 0.9 if front_votes >= 0.75 * len(along) else 0.6
+    # Creature frame: y runs head -> tail, z up, x = y x z (left).
+    y = A
+    z = U
+    x = M.cross(y, z)
+    skin_w = t * grid.h                 # the core sits this far inside the surface
+    ts = [M.dot(M.sub(p, c), y) for p in bp]
+    # Body ends from the mesh itself: vertices close to the body's centerline
+    # (legs reach out sideways; the snout and the abdomen tip do not).
+    half_w = max(abs(M.dot(M.sub(p, c), x)) for p in bp) + skin_w
+    zs = [M.dot(M.sub(p, c), z) for p in bp]
+    z_lo, z_hi = min(zs) - skin_w, max(zs) + skin_w
+    along_mid = [M.dot(M.sub(p, c), y) for p in pos
+                 if abs(M.dot(M.sub(p, c), x)) < 0.35 * half_w and z_lo <= M.dot(M.sub(p, c), z) <= z_hi]
+    if along_mid:
+        tmin, tmax = min(along_mid), max(along_mid)
+    else:
+        tmin, tmax = min(ts) - skin_w, max(ts) + skin_w
+    bl = tmax - tmin
+
+    def slab(t0, width=0.04):
+        sel = [p for p, tt in zip(bp, ts) if abs(tt - t0) <= width * bl]
+        return tuple(sum(p[i] for p in sel) / len(sel) for i in range(3)) if sel else M.add(c, M.scale(y, t0))
+
+    def at_end(t_end, t_in):
+        p = slab(t_in)                       # centered in the body near that end
+        return M.add(p, M.scale(y, t_end - M.dot(M.sub(p, c), y)))
+
+    head_w = at_end(tmin, min(ts))
+    tail_w = at_end(tmax, max(ts))
+    origin = M.lerp(head_w, tail_w, 0.5)
+    frame = {"origin": origin, "x": x, "y": y, "z": z}
+    an = Analysis(frame, {}, bl, notes, {})
+    to = an.to_creature
+
+    mk = {}
+
+    def put(name, p, conf):
+        mk[name] = {"pos": to(p), "confidence": conf, "confirmed": False}
+
+    put("mk_head", head_w, head_conf)
+    put("mk_tail", tail_w, head_conf)
+    for k, f in ((1, 0.25), (2, 0.5), (3, 0.75)):
+        put(f"mk_spine_{k}", slab(tmin + f * bl), head_conf)
+    heights = [M.dot(M.sub(p, c), z) for p in bp]
+    top = max(heights) + skin_w
+    tips_z = [M.dot(M.sub(g["line"][-1], c), z) for g in legs]
+    up_conf = 0.9 if sum(tips_z) / len(tips_z) < 0 else 0.4
+    if up_conf < 0.7:
+        notes.append("the legs point up: the model may be upside down (try --up y)")
+    put("mk_up", M.add(slab(tmin + 0.5 * bl), M.scale(z, top + 0.3 * bl)), up_conf)
+
+    # Body half-width along y, to put each leg's joint inside the body: the
+    # leg leaves the surface further out than where it is hinged.
+    body_c = [to(p) for p in bp]
+    n_bins = 40
+
+    def half_width(yy):
+        k = min(n_bins - 1, max(0, int((yy / bl + 0.5) * n_bins)))
+        xs = [abs(q[0]) for q in body_c if min(n_bins - 1, max(0, int((q[1] / bl + 0.5) * n_bins))) == k]
+        return (max(xs) + skin_w) if xs else 0.0
+
+    # Legs: side by the root's x, numbered front (most -y) to back.
+    placed = []
+    for g in legs:
+        line = [to(p) for p in g["line"]]
+        exit_, tip = line[0], line[-1]
+        mid = line[int(0.15 * len(line)):max(int(0.15 * len(line)) + 1, int(0.8 * len(line)))]
+        knee = max(mid, key=lambda p: p[2])
+        root = _attach(exit_, body_c, skin_w, half_width)
+        placed.append({"root": root, "knee": knee, "tip": tip,
+                       "side": "L" if root[0] > 0 else "R", "line": line})
+    sides = {s: sorted([p for p in placed if p["side"] == s], key=lambda p: p["root"][1]) for s in "LR"}
+    n_l, n_r = len(sides["L"]), len(sides["R"])
+    base = 0.9 if n_l == n_r else 0.5
+    if n_l != n_r:
+        notes.append(f"{n_l} legs found on the left, {n_r} on the right: check the leg markers")
+    for s in "LR":
+        other = sides["R" if s == "L" else "L"]
+        for k, leg in enumerate(sides[s], start=1):
+            conf = base
+            if k <= len(other):
+                o = other[k - 1]
+                mirror = lambda p: (-p[0], p[1], p[2])
+                err = max(M.dist(leg["root"], mirror(o["root"])), 0.5 * M.dist(leg["tip"], mirror(o["tip"])))
+                if err > 0.25 * bl:
+                    conf = min(conf, 0.6)
+            knee_lift = leg["knee"][2] - max(leg["root"][2], leg["tip"][2])
+            knee_conf = conf if knee_lift > 0.02 * bl else min(conf, 0.6)
+            name = f"leg_{s}{k}"
+            mk[f"mk_{name}_root"] = {"pos": leg["root"], "confidence": conf, "confirmed": False}
+            mk[f"mk_{name}_knee"] = {"pos": leg["knee"], "confidence": knee_conf, "confirmed": False}
+            mk[f"mk_{name}_tip"] = {"pos": leg["tip"], "confidence": conf, "confirmed": False}
+    # The ground is under the lowest foot: a scanned specimen's feet are not
+    # all at one height, and no foot may start below the ground.
+    ground = min(p["tip"][2] for p in placed)
+    mk["mk_ground"] = {"pos": (0.0, 0.0, ground), "confidence": up_conf, "confirmed": False}
+    if max(n_l, n_r) > 5:
+        notes.append(f"{max(n_l, n_r)} legs on one side: more than the template's 5 pairs")
+    notes.insert(0, f"legged: {len(legs)} legs found ({n_l} left, {n_r} right)"
+                    + (f", {short} short appendages skipped (pedipalps, spinnerets...)" if short else ""))
+    an.markers = mk
+    an.debug = {"voxel": grid.h, "depth_max": dmax, "core_depth": t,
+                "body_vertices": len(body_v), "legs": len(legs), "short": short}
+    return an

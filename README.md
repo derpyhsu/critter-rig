@@ -35,7 +35,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-Open <http://127.0.0.1:8765/viewer/>, pick a clip, press play. Built-in test creatures: `fish`, `fish_nodorsal`, `eel`, `snake`, `worm`. Legged ones for v0.2 (in progress: they `walk` and `idle` with planted feet, legs are not detected from real models yet): `spider`, `spider_long`, `insect`, `crab`; see [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md).
+Open <http://127.0.0.1:8765/viewer/>, pick a clip, press play. Built-in test creatures: `fish`, `fish_nodorsal`, `eel`, `snake`, `worm`. Legged ones for v0.2 (in progress: they `walk` and `idle` with planted feet, legs are found on real models too, tried on a scanned CC0 spider): `spider`, `spider_long`, `insect`, `crab`; see [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md).
 
 Your own model:
 
@@ -43,6 +43,7 @@ Your own model:
 python -m critter_rig preview path/to/fish.glb
 python -m critter_rig preview path/to/fish.glb --up y            # if it comes out lying on its side
 python -m critter_rig preview path/to/fish.glb --profile mobile_low
+python -m critter_rig preview path/to/spider.glb                  # legs are found on their own (--body auto)
 ```
 
 Writes `out/<name>.glb`, `out/<name>.report.json` (checks and notes) and `out/<name>.creature.json` (markers). If a marker is red, edit its position in `creature.json` and rerun with `--creature out/<name>.creature.json`.

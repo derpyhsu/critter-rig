@@ -21,6 +21,7 @@ Model → markers → rig → clips → .glb. You write JSON; the code does the 
 python -m critter_rig preview <model.glb|.obj> [--clips DIR...] [--profile mobile_low|mobile|hero]
 python -m critter_rig preview --kind fish|eel|snake|worm|fish_nodorsal     # built-in test creatures
 python -m critter_rig preview --kind spider|spider_long|insect|crab          # legged (v0.2): presets/legged/
+python -m critter_rig preview <model> --body auto|fish|legged                # auto finds legs (>= 6) or falls back to one spine
 python -m critter_rig validate <clip.json>...
 python -m critter_rig retime <clip.json> <factor> [--out F] [--name N]      # 1.5 = slower
 python -m critter_rig analyze <model> --out creature.json                   # markers only

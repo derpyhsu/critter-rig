@@ -14,6 +14,7 @@ from critter_rig.core import ik
 from critter_rig.core import mathutil as M
 from critter_rig.core.evaluate import evaluate
 from critter_rig.core.ops import gait as gaitmod
+from critter_rig.geometry import analyze_legs
 from critter_rig.geometry import creatures
 from critter_rig.geometry import rig as rigmod
 from critter_rig.geometry import skin as skinmod
@@ -263,6 +264,59 @@ class PlantedFeetTest(unittest.TestCase):
         a = legsmod.plant(evaluate(clip, rig.skeleton), rig).digest()
         b = legsmod.plant(evaluate(clip, rig.skeleton), rig).digest()
         self.assertEqual(a, b)
+
+
+
+# Detection tolerances in BL (spec-v0.2-legs §11, L2). A leg's root is where
+# it is hinged inside the body, which the surface does not show exactly.
+TOL = {"root": 0.12, "knee": 0.04, "tip": 0.02, "body": 0.04}
+
+
+class LegDetectionTest(unittest.TestCase):
+    def errors(self, an, truth, scale=1.0):
+        out = {}
+        for k, t in truth["markers"].items():
+            if k in ("mk_up", "mk_ground") or k not in an.markers:
+                continue
+            part = k.rsplit("_", 1)[1] if k.startswith("mk_leg_") else "body"
+            e = M.dist(an.markers[k]["pos"], M.scale(t, scale)) / scale
+            out[part] = max(out.get(part, 0.0), e)
+        return out
+
+    def test_every_test_creature_is_found_within_tolerance(self):
+        for kind in LEGGED_KINDS:
+            mesh, truth = creatures.make(kind)
+            an = analyze_legs.analyze(mesh)
+            self.assertIsNotNone(an, kind)
+            want = {k for k in truth["markers"] if k.startswith("mk_leg_")}
+            self.assertEqual({k for k in an.markers if k.startswith("mk_leg_")}, want, kind)
+            for part, e in self.errors(an, truth).items():
+                self.assertLess(e, TOL[part], (kind, part, e))
+            low = [k for k, v in an.markers.items() if v["confidence"] < 0.7]
+            self.assertEqual(low, [], kind)
+
+    def test_turned_moved_and_scaled(self):
+        mesh, truth = creatures.make("spider")
+        rot = M.rot_z(2.3)
+        an = analyze_legs.analyze(mesh.transformed(rot, (4.0, -1.5, 0.7), 3.0))
+        self.assertIsNotNone(an)
+        self.assertAlmostEqual(an.body_length / 3.0, 1.0, delta=0.08)
+        for part, e in self.errors(an, truth, 3.0).items():
+            self.assertLess(e, TOL[part], (part, e))
+
+    def test_single_spine_creatures_are_not_legged(self):
+        for kind in ("fish", "fish_nodorsal", "eel", "snake", "worm"):
+            mesh, _ = creatures.make(kind)
+            self.assertIsNone(analyze_legs.analyze(mesh), kind)
+
+    def test_body_choice(self):
+        mesh, _ = creatures.make("fish")
+        with self.assertRaises(ValueError):
+            pipeline.analyze_model(mesh, "legged")
+        self.assertIsNotNone(pipeline.analyze_model(mesh, "auto"))
+        spider, _ = creatures.make("spider")
+        an = pipeline.analyze_model(spider, "fish")
+        self.assertFalse(any(k.startswith("mk_leg_") for k in an.markers))
 
 
 if __name__ == "__main__":
