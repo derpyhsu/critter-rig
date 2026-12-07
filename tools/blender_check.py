@@ -13,7 +13,12 @@ import bpy
 path = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.scene.render.fps = 30
-bpy.ops.import_scene.gltf(filepath=path)
+try:
+    # Blender 4.2+ draws imported bones as spheres (an "Icosphere" custom
+    # shape, also added to the scene as a mesh); keep the usual bone shapes.
+    bpy.ops.import_scene.gltf(filepath=path, disable_bone_shape=True)
+except TypeError:
+    bpy.ops.import_scene.gltf(filepath=path)
 
 arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]

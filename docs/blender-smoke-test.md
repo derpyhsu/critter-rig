@@ -23,7 +23,11 @@ blender -b --python-expr "import sys; sys.path.insert(0, '.'); from critter_rig.
 
 ## 3. Import the .glb into Blender
 
-File → Import → glTF 2.0 → `out/fish.glb`, default settings.
+File → Import → glTF 2.0 → `out/fish.glb`, default settings, except: in Blender 4.2 and
+later tick **Bones → Disable Bone Shape**. Otherwise every bone is drawn as a sphere (a
+custom shape from an extra `Icosphere` object) instead of Blender's usual pointed bones.
+glTF stores no bone lengths, so the importer guesses them; how long a bone is drawn has no
+effect on the animation or the skin.
 
 Use an empty scene (File → New, or delete everything first). Blender renames a second
 import's actions to `swim.001` and so on, and every creature uses the same bone names,
