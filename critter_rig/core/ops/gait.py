@@ -85,6 +85,25 @@ def step_center(skeleton, chain, u, stride):
     return min(max(0.0, lo), hi)
 
 
+def fitted_stride(skeleton, chains, direction, stride):
+    """The stride, shortened if some leg cannot take it: short or straight
+    legs (a beetle's) cannot step as far as a spider's. Every leg takes the
+    same stride, so the body still moves at one speed. Turns are not fitted."""
+    u = _MOVE.get(direction)
+    if u is None:
+        return stride
+    best = stride
+    for c in chains:
+        if c not in skeleton.reach or c not in skeleton.feet:
+            continue
+        root, length, folded = skeleton.reach[c]
+        p = M.sub(skeleton.feet[c], root)
+        r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
+        room = _margin(p, u, r_min, r_max) + _margin(p, M.scale(u, -1.0), r_min, r_max)
+        best = min(best, 0.95 * room)
+    return max(0.0, best)
+
+
 def phase_of(chain, pattern, n_pairs):
     """Where in the cycle a leg starts, 0..1."""
     side, k = chain[4], int(chain[5:])
@@ -103,7 +122,7 @@ def step(x, duty):
     return -0.5 + 0.5 * (1.0 - math.cos(math.pi * s)), math.sin(math.pi * s)
 
 
-def travel_speed(p, fps, frames):
+def travel_speed(p, fps, frames, skeleton=None):
     """How fast the body moves for this gait track: (BL per second, degrees
     per second). For in_place clips the engine should move or turn the object
     at this speed so planted feet do not appear to slide."""
@@ -111,7 +130,10 @@ def travel_speed(p, fps, frames):
     per_cycle = p["cycles"] / seconds
     d = p.get("direction", "forward")
     if d in _MOVE:
-        return p.get("stride", 0.25) / p.get("duty", 0.65) * per_cycle, 0.0
+        stride = p.get("stride", 0.25)
+        if skeleton is not None:
+            stride = fitted_stride(skeleton, skeleton.leg_chains("legs") or [], d, stride)
+        return stride / p.get("duty", 0.65) * per_cycle, 0.0
     sign = 1.0 if d == "turn_left" else -1.0
     return 0.0, sign * p.get("turn_deg", 30) * per_cycle
 
@@ -129,16 +151,17 @@ def evaluate(ctx, p, frame):
     free = ctx.root_policy == "free"
     d = p["direction"]
     progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
+    stride = fitted_stride(ctx.skeleton, every, d, p["stride"])
     out = {}
     for chain in legs:
         x = p["cycles"] * t + phase_of(chain, p["pattern"], n_pairs)
         along, h = step(x, p["duty"])
         up = (0.0, 0.0, p["lift"] * h)
         if d in _MOVE:
-            shift = step_center(ctx.skeleton, chain, _MOVE[d], p["stride"])
-            slide = along * p["stride"] + shift
+            shift = step_center(ctx.skeleton, chain, _MOVE[d], stride)
+            slide = along * stride + shift
             if free:
-                slide += progress * p["stride"] / p["duty"]
+                slide += progress * stride / p["duty"]
             move = M.scale(_MOVE[d], slide)
         else:
             foot = ctx.skeleton.feet.get(chain)
@@ -156,7 +179,7 @@ def evaluate(ctx, p, frame):
         root = Delta()
         if d in _MOVE:
             for i in range(3):
-                root.loc[i] = _MOVE[d][i] * progress * p["stride"] / p["duty"]
+                root.loc[i] = _MOVE[d][i] * progress * stride / p["duty"]
         else:
             root.rot[2] = (1.0 if d == "turn_left" else -1.0) * p["turn_deg"] * progress
         out["root"] = root

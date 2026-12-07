@@ -170,6 +170,29 @@ def allocate(fins_present, thresholds, fin_bones=1):
     return spine, fins, notes
 
 
+STANCE_MAX = 0.8   # a standing leg spans at most this share of its length
+
+
+def _stance(leg):
+    """Where the foot stands in the animations. A leg modelled almost straight
+    (a beetle's legs lie flat in the scan) has no room left to reach: the body
+    could not rise, a foot could not step. Pull such a foot in toward its root,
+    along the ground, until the leg spans STANCE_MAX of its length; the knee
+    bends up. Other legs stand where they were modelled."""
+    root, knee, tip = leg["root"], leg["knee"], leg["tip"]
+    length = M.dist(root, knee) + M.dist(knee, tip)
+    if M.dist(root, tip) <= STANCE_MAX * length:
+        return tip
+    flat = (tip[0] - root[0], tip[1] - root[1])
+    h = math.hypot(*flat)
+    dz = tip[2] - root[2]
+    want = math.sqrt(max(0.0, (STANCE_MAX * length) ** 2 - dz * dz))
+    if h < 1e-9 or want >= h:
+        return tip
+    k = want / h
+    return (root[0] + flat[0] * k, root[1] + flat[1] * k, tip[2])
+
+
 def legs_in(markers):
     """Leg chains with all three markers (root, knee, tip), sorted."""
     out = []
@@ -304,7 +327,16 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         chains[chain] = [k / n for k in range(n)]
         lengths[chain] = M.dist(a, b) / body_length
 
-    feet = {c: M.scale(v["tip"], 1.0 / body_length) for c, v in leg_info.items()}
+    stance_notes = []
+    for c, v in sorted(leg_info.items()):
+        v["stance"] = _stance(v)
+        moved = M.dist(v["stance"], v["tip"]) / body_length
+        if moved > 1e-6:
+            stance_notes.append(f"{c} {moved:.3f}")
+    if stance_notes:
+        notes.append("legs nearly straight in the model: feet stand closer in so the knees can bend "
+                     "(BL): " + ", ".join(stance_notes))
+    feet = {c: M.scale(v["stance"], 1.0 / body_length) for c, v in leg_info.items()}
     reach = {c: (M.scale(v["root"], 1.0 / body_length),
                  (M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])) / body_length,
                  abs(M.dist(v["root"], v["knee"]) - M.dist(v["knee"], v["tip"])) / body_length)

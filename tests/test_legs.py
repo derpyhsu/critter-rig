@@ -76,6 +76,24 @@ class TwoBoneIKTest(unittest.TestCase):
         self.assertLess(M.dist(M.cross(y, z), x), 1e-12)     # X = Y x Z, the hinge
 
 
+class StanceTest(unittest.TestCase):
+    def test_straight_legs_stand_closer_in_and_bent_legs_stay(self):
+        th, _, markers, rig = _built("spider")
+        for chain, leg in rig.legs.items():
+            span = M.dist(leg["root"], leg["stance"])
+            length = M.dist(leg["root"], leg["knee"]) + M.dist(leg["knee"], leg["tip"])
+            self.assertLessEqual(span, rigmod.STANCE_MAX * length + 1e-9)
+            self.assertAlmostEqual(leg["stance"][2], leg["tip"][2], places=9)   # still on the ground
+        pos = {k: v["pos"] for k, v in markers.items()}
+        for chain in ("leg_L2", "leg_R2"):                  # a leg modelled straight
+            r, t = pos[f"mk_{chain}_root"], pos[f"mk_{chain}_tip"]
+            pos[f"mk_{chain}_knee"] = M.add(M.lerp(r, t, 0.4), (0.0, 0.0, 0.01))
+        straight = rigmod.build(pos, th, 1, None)
+        leg = straight.legs["leg_L2"]
+        self.assertLess(M.dist(leg["root"], leg["stance"]), M.dist(leg["root"], leg["tip"]) - 0.05)
+        self.assertTrue(any("nearly straight" in n for n in straight.notes))
+
+
 class LegFrameTest(unittest.TestCase):
     """Rest and IK poses share one hinge per leg, so legs never twist."""
 
@@ -293,7 +311,7 @@ class PlantedFeetTest(unittest.TestCase):
         ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
         for chain, frames in ev.legs.items():
             for r in frames:
-                self.assertLess(M.dist(r["tip"], rig.legs[chain]["tip"]), 1e-9, chain)
+                self.assertLess(M.dist(r["tip"], rig.legs[chain]["stance"]), 1e-9, chain)
                 self.assertTrue(r["reached"])
 
     def test_turning_and_other_patterns_pass(self):
@@ -304,10 +322,11 @@ class PlantedFeetTest(unittest.TestCase):
         self.assertTrue(r["ok"], [(n, k, v["value"]) for n, c in by.items()
                                   for k, v in c["checks"].items() if not v["ok"]])
 
-    def test_too_long_a_stride_is_caught(self):
+    def test_too_long_a_stride_is_shortened_and_reported(self):
         r, by = _run("spider", [_clip("leap", [{"op": "gait", "cycles": 1, "stride": 1.5}])])
-        self.assertFalse(by["leap"]["checks"]["leg_reach"]["ok"])
-        self.assertFalse(r["ok"])
+        self.assertTrue(by["leap"]["checks"]["leg_reach"]["ok"])
+        self.assertIn("stride_fitted", by["leap"]["travel"])
+        self.assertLess(by["leap"]["travel"]["bl_per_s"], 1.5 / 0.65 * 30 / 32)
 
     def test_coarse_keys_are_caught_by_foot_slip(self):
         def coarse(th):
@@ -353,12 +372,12 @@ class ReachAndCurlTest(unittest.TestCase):
         ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
         bl = rig.body_length
         for chain, sx in (("leg_L1", 1.0), ("leg_R1", -1.0)):
-            want = M.add(rig.legs[chain]["tip"], M.scale((0.05 * sx, -0.1, 0.2), bl))
+            want = M.add(rig.legs[chain]["stance"], M.scale((0.05 * sx, -0.1, 0.2), bl))
             r = ev.legs[chain][12]
             self.assertLess(M.dist(r["tip"], want) / bl, 1e-6, chain)
             self.assertFalse(r["planted"])
         for r in ev.legs["leg_L2"]:          # the other legs stay put
-            self.assertLess(M.dist(r["tip"], rig.legs["leg_L2"]["tip"]), 1e-9)
+            self.assertLess(M.dist(r["tip"], rig.legs["leg_L2"]["stance"]), 1e-9)
 
     def test_raised_foot_rides_with_the_body_unless_follow_is_0(self):
         rig = self.rig
@@ -438,8 +457,8 @@ class ReachAndCurlTest(unittest.TestCase):
         self.assertFalse(by["no_turn"]["checks"]["ground_penetration"]["ok"])
 
     def test_tangled_legs_are_caught(self):
-        a = self.rig.legs["leg_L1"]["tip"]
-        b = self.rig.legs["leg_L2"]["tip"]
+        a = self.rig.legs["leg_L1"]["stance"]
+        b = self.rig.legs["leg_L2"]["stance"]
         off = list(M.scale(M.sub(b, a), 1.0 / self.rig.body_length))
         off[2] += 0.01
         _, by = _run("spider", [_clip("tangle", [{"op": "reach", "target": "leg_L1", "offset": off,

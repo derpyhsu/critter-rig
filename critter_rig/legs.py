@@ -14,6 +14,7 @@ import math
 
 from . import pose
 from .core import ik
+from .core.ops import gait as gaitmod
 from .core import keys as keymod
 from .core import mathutil as M
 from .core.ops.base import Delta
@@ -64,13 +65,14 @@ def plant(ev, rig):
             l2 = M.dist(leg["knee"], leg["tip"])
             pole = M.mat3_vec(M.mat3_mul(r_parent, M.mat3_transpose(rig.joints[p].rot)), leg["side"])
             offset = feet.get(chain, (0.0, 0.0, 0.0))
-            target_w = M.add(leg["tip"], M.scale(offset, bl))
+            stand = leg.get("stance", leg["tip"])
+            target_w = M.add(stand, M.scale(offset, bl))
             target = _to_root(root, target_w)
             lx, ly, lz, w = limbs.get(chain, (0.0, 0.0, 0.0, 0.0))
             if w > 0.0 or lx or ly or lz:
                 # Carried by the body: the rest foothold (plus the limb offset)
                 # follows the leg's parent bone, blended in by w.
-                q = M.add(leg["tip"], M.scale((lx, ly, lz), bl))
+                q = M.add(stand, M.scale((lx, ly, lz), bl))
                 carried = M.add(placed[p][2], M.mat3_vec(
                     M.mat3_mul(r_parent, M.mat3_transpose(rig.joints[p].rot)), M.sub(q, rig.joints[p].pos)))
                 if w < 1.0:
@@ -89,6 +91,17 @@ def plant(ev, rig):
                 turned = M.add(M.scale(pole, 1.0 - k), M.scale(belly, k))
                 if M.norm(turned) > 1e-6:
                     pole = M.normalize(turned)
+            pulled = False
+            if w > 0.0 or lz > ON_GROUND:
+                # A raised leg (reach, curl) aimed further than it can go is
+                # pulled in to where it can go: on short legs a reach written
+                # for long ones still lifts the leg instead of failing.
+                d = M.dist(head, target)
+                lo_r, hi_r = gaitmod.FOLD_SAFETY * abs(l1 - l2), gaitmod.REACH_SAFETY * (l1 + l2)
+                if d > hi_r or (d < lo_r and d > 1e-9):
+                    target = M.add(head, M.scale(M.sub(target, head), (hi_r if d > hi_r else lo_r) / d))
+                    target_w = _to_world(root, target)
+                    pulled = True
             s = ik.two_bone(head, l1, l2, target, pole)
             side = ik.knee_side(head, s.knee, s.tip) or pole
             upper, lower = LEG_SPLITS[len(idx)]
@@ -105,7 +118,7 @@ def plant(ev, rig):
             info[chain].append({
                 "target": target_w, "reached": s.reached, "miss": s.miss * _mean(root[2]) / bl,
                 "planted": offset[2] <= ON_GROUND and w <= 0.0 and lz <= ON_GROUND, "flip": M.dot(side, pole) < 0.0,
-                "knee_deg": _knee_angle(l1, l2, M.dist(head, s.tip)),
+                "knee_deg": _knee_angle(l1, l2, M.dist(head, s.tip)), "pulled": pulled,
             })
     _measure_tips(ev, rig, info)
     ev.legs = info
@@ -201,8 +214,10 @@ def ground_penetration(ev, rig, th):
 
 def leg_reach(ev, rig, th):
     bad = sorted({f"{c} @ {f}" for c, frames in ev.legs.items() for f, r in enumerate(frames) if not r["reached"]})
-    return {"ok": not bad, "value": "all feet reached" if not bad else
-            f"{len(bad)} out of reach, first {bad[0]}"}
+    pulled = sum(1 for frames in ev.legs.values() for r in frames if r.get("pulled"))
+    note = f" ({pulled} raised-leg frames pulled in to reach)" if pulled else ""
+    return {"ok": not bad, "value": ("all feet reached" if not bad else
+            f"{len(bad)} out of reach, first {bad[0]}") + note}
 
 
 def knee_flip(ev, rig, th):
@@ -243,10 +258,15 @@ def travel(ev):
         return None
     speed, turn = 0.0, 0.0
     for t in tracks:
-        s, r = gait.travel_speed(t, ev.clip["fps"], ev.clip["frames"])
+        s, r = gait.travel_speed(t, ev.clip["fps"], ev.clip["frames"], ev.skeleton)
         speed = max(speed, s)
         if abs(r) > abs(turn):
             turn = r
     direction = tracks[0].get("direction", "forward")
-    return {"direction": direction, "bl_per_s": round(speed, 4), "deg_per_s": round(turn, 3),
-            "root_policy": ev.clip["root_policy"]}
+    out = {"direction": direction, "bl_per_s": round(speed, 4), "deg_per_s": round(turn, 3),
+           "root_policy": ev.clip["root_policy"]}
+    asked = tracks[0].get("stride", 0.25)
+    used = gait.fitted_stride(ev.skeleton, ev.skeleton.leg_chains("legs") or [], direction, asked)
+    if used < asked - 1e-9:
+        out["stride_fitted"] = f"{asked} -> {used:.3f} BL (the legs cannot reach further)"
+    return out
