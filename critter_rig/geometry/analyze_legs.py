@@ -31,6 +31,7 @@ RES = 96                 # voxels along the longest side
 MIN_LEGS = 6
 LEG_MIN_FRACTION = 0.45  # a group shorter than this x the longest is not a leg
 PAIR_MIN_FRACTION = 0.3  # ...but to complete a pair, a group this long still counts
+SIDE_MIN_FRACTION = 0.15  # ...and to even up the two sides
 MIDLINE_BL = 0.12        # a "leg" that never leaves this band around the midline is a horn or tail
 
 
@@ -460,20 +461,53 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     # Legs: side by the root's x, numbered front (most -y) to back.
     # Something long that grows from the midline and stays on it is a horn,
     # a tail or a stinger, not a leg: legs leave the body sideways.
+    def place(g):
+        line = [to(p) for p in g["line"]]
+        exit_, tip = line[0], line[-1]
+        mid = line[int(0.15 * len(line)):max(int(0.15 * len(line)) + 1, int(0.8 * len(line)))]
+        knee = max(mid, key=lambda p: p[2])
+        root = _attach(exit_, body_c, skin_w, half_width)
+        l1, l2 = M.dist(root, knee), M.dist(knee, tip)
+        if not 0.15 <= l1 / max(l1 + l2, 1e-12) <= 0.7:
+            # A leg mostly hidden (under the body, against another leg) shows
+            # only its end, so its highest point says little: put the knee
+            # 40% of the way out, raised a little, so the leg can bend both ways.
+            span = M.dist(root, tip)
+            k = M.lerp(root, tip, 0.4)
+            knee = (k[0], k[1], k[2] + 0.15 * span)
+        return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > 0 else "R", "line": line}
+
     placed, midline = [], 0
     for g in legs:
         line = [to(p) for p in g["line"]]
         if len(legs) - midline > MIN_LEGS and max(abs(q[0]) for q in line) < MIDLINE_BL * bl:
             midline += 1
             continue
-        exit_, tip = line[0], line[-1]
-        mid = line[int(0.15 * len(line)):max(int(0.15 * len(line)) + 1, int(0.8 * len(line)))]
-        knee = max(mid, key=lambda p: p[2])
-        root = _attach(exit_, body_c, skin_w, half_width)
-        placed.append({"root": root, "knee": knee, "tip": tip,
-                       "side": "L" if root[0] > 0 else "R", "line": line})
+        placed.append(place(g))
     if midline:
         notes.append(f"{midline} long part(s) on the midline skipped (a horn, tail or stinger?)")
+    # One side short of legs: legs pressed under the body or against each
+    # other in the scan show only a stub. Take the longest stubs on that side
+    # (at least SIDE_MIN_FRACTION of the longest leg) until the sides match.
+    longest_leg = max(g["length"] for g in legs)
+    promoted = 0
+    for side in "LR":
+        mine = sum(1 for q in placed if q["side"] == side)
+        theirs = len(placed) - mine
+        stubs = sorted((g for g in shorts if g["length"] >= SIDE_MIN_FRACTION * longest_leg),
+                       key=lambda g: -g["length"])
+        for g in stubs:
+            if mine >= theirs:
+                break
+            q = place(g)
+            if q["side"] == side:
+                placed.append(q)
+                shorts.remove(g)
+                mine += 1
+                promoted += 1
+    if promoted:
+        notes.append(f"{promoted} short part(s) taken as legs to match the other side "
+                     f"(legs hidden under the body or against each other?): check them")
     sides = {s: sorted([p for p in placed if p["side"] == s], key=lambda p: p["root"][1]) for s in "LR"}
     n_l, n_r = len(sides["L"]), len(sides["R"])
     base = 0.9 if n_l == n_r else 0.5
@@ -502,8 +536,8 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     if max(n_l, n_r) > 5:
         notes.append(f"{max(n_l, n_r)} legs on one side: more than the template's 5 pairs")
     notes.insert(0, f"legged: {len(placed)} legs found ({n_l} left, {n_r} right)"
-                    + (f", {short} short appendages skipped (pedipalps, spinnerets...)" if short else ""))
+                    + (f", {len(shorts)} short appendages skipped (pedipalps, spinnerets...)" if shorts else ""))
     an.markers = mk
     an.debug = {"voxel": grid.h, "depth_max": dmax, "core_depth": t,
-                "body_vertices": len(body_v), "legs": len(placed), "short": short}
+                "body_vertices": len(body_v), "legs": len(placed), "short": len(shorts)}
     return an

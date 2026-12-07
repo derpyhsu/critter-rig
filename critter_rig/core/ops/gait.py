@@ -104,6 +104,35 @@ def fitted_stride(skeleton, chains, direction, stride):
     return max(0.0, best)
 
 
+def fitted_turn(skeleton, chains, turn_deg, duty):
+    """The turn per cycle, made smaller if some foot cannot sweep that far:
+    on the ground a foot sweeps turn_deg x duty around the body's centre."""
+    best = turn_deg
+    for c in chains:
+        if c not in skeleton.reach or c not in skeleton.feet:
+            continue
+        root, length, folded = skeleton.reach[c]
+        foot = skeleton.feet[c]
+        r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
+
+        def fits(deg):
+            for s in (-0.5, 0.5):
+                a = math.radians(deg * duty * s)
+                q = M.mat3_vec(M.rot_z(a), (foot[0], foot[1], 0.0))
+                d = M.dist((q[0], q[1], foot[2]), root)
+                if not r_min <= d <= r_max:
+                    return False
+            return True
+        if fits(best):
+            continue
+        lo, hi = 0.0, best
+        for _ in range(30):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if fits(mid) else (lo, mid)
+        best = 0.95 * lo
+    return best
+
+
 def phase_of(chain, pattern, n_pairs):
     """Where in the cycle a leg starts, 0..1."""
     side, k = chain[4], int(chain[5:])
@@ -135,7 +164,10 @@ def travel_speed(p, fps, frames, skeleton=None):
             stride = fitted_stride(skeleton, skeleton.leg_chains("legs") or [], d, stride)
         return stride / p.get("duty", 0.65) * per_cycle, 0.0
     sign = 1.0 if d == "turn_left" else -1.0
-    return 0.0, sign * p.get("turn_deg", 30) * per_cycle
+    turn = p.get("turn_deg", 30)
+    if skeleton is not None:
+        turn = fitted_turn(skeleton, skeleton.leg_chains("legs") or [], turn, p.get("duty", 0.65))
+    return 0.0, sign * turn * per_cycle
 
 
 @register_op("gait", PARAMS, "periodic",
@@ -152,6 +184,7 @@ def evaluate(ctx, p, frame):
     d = p["direction"]
     progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
     stride = fitted_stride(ctx.skeleton, every, d, p["stride"])
+    turn = fitted_turn(ctx.skeleton, every, p["turn_deg"], p["duty"]) if d not in _MOVE else p["turn_deg"]
     out = {}
     for chain in legs:
         x = p["cycles"] * t + phase_of(chain, p["pattern"], n_pairs)
@@ -168,9 +201,9 @@ def evaluate(ctx, p, frame):
             if foot is None:
                 continue
             sign = 1.0 if d == "turn_left" else -1.0
-            a = sign * math.radians(p["turn_deg"]) * p["duty"] * along
+            a = sign * math.radians(turn) * p["duty"] * along
             if free:
-                a += sign * math.radians(p["turn_deg"]) * progress
+                a += sign * math.radians(turn) * progress
             moved = M.mat3_vec(M.rot_z(a), (foot[0], foot[1], 0.0))
             move = (moved[0] - foot[0], moved[1] - foot[1], 0.0)
         out["foot:" + chain] = M.add(move, up)
@@ -181,7 +214,7 @@ def evaluate(ctx, p, frame):
             for i in range(3):
                 root.loc[i] = _MOVE[d][i] * progress * stride / p["duty"]
         else:
-            root.rot[2] = (1.0 if d == "turn_left" else -1.0) * p["turn_deg"] * progress
+            root.rot[2] = (1.0 if d == "turn_left" else -1.0) * turn * progress
         out["root"] = root
     if p["bob"] > 0:
         # Lowest when a group has just taken the weight: twice per cycle for

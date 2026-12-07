@@ -82,7 +82,7 @@ def scale_leak(ev, rig, th):
 def weight_gradient(mesh, weights, rig, th):
     """Neighbouring vertices must not flip between bones (creases, zigzag fins)."""
     from .geometry import skin
-    g, _ = skin.gradient(mesh, weights, rig.body_length)
+    g, _ = skin.gradient(mesh, weights, rig.body_length, rig)
     limit = th["skin"].get("max_weight_gradient", 45)
     value = f"{g:.1f} / {limit} per BL (full blend over {1 / g:.3f} BL)" if g > 0 else "0"
     if th["skin"]["max_influences"] <= 2:

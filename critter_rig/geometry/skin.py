@@ -224,7 +224,10 @@ def _smooth(raw, mesh, bl, radius_bl):
     return [merged[i] for i in ids], len(active)
 
 
-def gradient(mesh, weights, body_length):
+MIN_STEP = 0.1     # weight steps smaller than this do not show as a crease
+
+
+def gradient(mesh, weights, body_length, rig=None):
     """Steepest weight change along any edge, per body length, and where.
     1/value is the shortest distance (in BL) over which a bone's influence
     goes from 0 to 1."""
@@ -232,6 +235,17 @@ def gradient(mesh, weights, body_length):
     first = {}
     for v, i in enumerate(ids):
         first.setdefault(i, v)
+    chain_of = None
+    if rig is not None:
+        chain_of = [j.chain for j in rig.joints]
+
+    def leg_of(w):
+        if chain_of is None:
+            return None
+        k = max(w, key=w.get)
+        c = chain_of[k]
+        return c if c.startswith("leg_") else None
+
     worst, where = 0.0, None
     for a, b in edges(mesh, ids):
         va, vb = first[a], first[b]
@@ -240,7 +254,12 @@ def gradient(mesh, weights, body_length):
             continue
         wa = dict(zip(weights.joints[va], weights.weights[va]))
         wb = dict(zip(weights.joints[vb], weights.weights[vb]))
+        la, lb = leg_of(wa), leg_of(wb)
+        if la and lb and la != lb:
+            continue          # two legs touching in the model: they move apart, a seam is right
         j = max(abs(wa.get(k, 0.0) - wb.get(k, 0.0)) for k in set(wa) | set(wb))
+        if j < MIN_STEP:
+            continue          # too small to show, however short the edge
         g = j / length
         if g > worst:
             worst, where = g, va

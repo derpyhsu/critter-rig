@@ -186,7 +186,9 @@ def _stance(leg):
     flat = (tip[0] - root[0], tip[1] - root[1])
     h = math.hypot(*flat)
     dz = tip[2] - root[2]
-    want = math.sqrt(max(0.0, (STANCE_MAX * length) ** 2 - dz * dz))
+    folded = abs(M.dist(root, knee) - M.dist(knee, tip))
+    span = max(STANCE_MAX * length, min(M.dist(root, tip), 1.15 * folded))   # never closer than it can fold
+    want = math.sqrt(max(0.0, span ** 2 - dz * dz))
     if h < 1e-9 or want >= h:
         return tip
     k = want / h

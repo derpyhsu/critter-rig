@@ -12,6 +12,6 @@
     { "op": "translate", "dir": "up", "amount": 0.3, "curve": "ease_out",
       "at": [10, 20], "return": true, "return_at": [24, 36], "return_curve": "ease_in" },
     { "op": "roll", "angle": 180, "curve": "ease_in_out", "at": [12, 32] },
-    { "op": "knee_turn", "curve": "ease_in_out", "at": [18, 32] }
+    { "op": "knee_turn", "curve": "ease_in_out", "at": [14, 30] }
   ]
 }
