@@ -96,3 +96,32 @@ def main_part(mesh):
     note = (f"dropped {groups} separate part(s), {sum(count[c] for c in dropped)} triangles, "
             f"standing apart from the creature (a colour card, scale bar or stand?)")
     return out, note
+
+
+def main_texture(mesh, share=0.9):
+    """A mesh with several materials gets no texture (one texture per file
+    here). If one material covers most triangles (the animal; the rest is a
+    stray bit of a scan), use its texture. Returns a note or None."""
+    mats = getattr(mesh, "tri_materials", None)
+    info = getattr(mesh, "material_info", {})
+    if mesh.texture is not None or not mats or not info:
+        return None
+    count = {}
+    for m in mats:
+        if m is not None:
+            count[m] = count.get(m, 0) + 1
+    if not count:
+        return None
+    top = max(sorted(count), key=lambda m: count[m])
+    if count[top] < share * len(mats):
+        return None
+    tex, color = info.get(top, (None, None))
+    if tex is None:
+        return None
+    mesh.texture = tex
+    mesh.base_color = color or mesh.base_color
+    if len(count) > 1:
+        return (f"texture of the main material used for the whole mesh "
+                f"({count[top] / len(mats):.0%} of the triangles)")
+    return None
+

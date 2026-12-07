@@ -109,6 +109,9 @@ def prepare(model=None, kind=None, creature=None, use_truth=False, up="z", body=
         mesh, note = cleanup.main_part(mesh)
         if note:
             notes.append(note)
+        note = cleanup.main_texture(mesh)
+        if note:
+            notes.append(note)
         truth = None
         name = mesh.name
     if creature:
