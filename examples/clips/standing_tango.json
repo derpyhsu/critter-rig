@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "standing_tango",
+  "description": "這隻魚要看起來很像站起來再跳探戈",
+  "fps": 30,
+  "frames": 120,
+  "root_policy": "free",
+  "seed": 5,
+  "tracks": [
+    {"op": "rotate", "axis": "pitch", "angle": -80, "curve": "ease_in_out", "at": [0, 14]},
+    {"op": "translate", "dir": "up", "amount": 0.15, "curve": "ease_in_out", "at": [0, 14]},
+    {"op": "curl", "axis": "pitch", "angle": -12, "curve": "ease_out", "at": [4, 16]},
+
+    {"op": "rotate", "target": "spine", "axis": "roll", "angle": 22, "span": [0, 0.3], "curve": "ease_out", "at": [18, 21], "return": true, "return_at": [40, 43]},
+    {"op": "rotate", "target": "fin_L", "axis": "pitch", "angle": 40, "curve": "ease_out", "at": [18, 24], "return": true, "return_at": [40, 46]},
+    {"op": "translate", "dir": "left", "amount": 0.25, "curve": "ease_out", "at": [22, 28]},
+    {"op": "rotate", "axis": "roll", "angle": 10, "curve": "ease_out", "at": [22, 28], "return": true, "return_at": [34, 40]},
+
+    {"op": "rotate", "target": "spine", "axis": "roll", "angle": -22, "span": [0, 0.3], "curve": "ease_out", "at": [44, 47], "return": true, "return_at": [64, 67]},
+    {"op": "rotate", "target": "fin_R", "axis": "pitch", "angle": -40, "curve": "ease_out", "at": [44, 50], "return": true, "return_at": [64, 70]},
+    {"op": "translate", "dir": "right", "amount": 0.5, "curve": "ease_out", "at": [48, 54]},
+    {"op": "rotate", "axis": "roll", "angle": -10, "curve": "ease_out", "at": [48, 54], "return": true, "return_at": [60, 66]},
+
+    {"op": "rotate", "axis": "yaw", "angle": 180, "curve": "back_out", "at": [70, 84]},
+    {"op": "translate", "dir": "left", "amount": 0.25, "curve": "ease_in_out", "at": [72, 84]},
+
+    {"op": "rotate", "axis": "pitch", "angle": 35, "curve": "ease_out", "at": [92, 104]},
+    {"op": "curl", "axis": "pitch", "angle": -30, "curve": "ease_out", "at": [92, 104]},
+    {"op": "rotate", "target": "spine", "axis": "roll", "angle": 25, "span": [0, 0.3], "curve": "ease_out", "at": [100, 104]},
+    {"op": "wave", "axis": "yaw", "amp": 10, "freq_hz": 4, "span": [0.6, 1], "at": [104, 120], "envelope": {"in": 2, "out": 0}, "decay": "linear"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "breakdance_headspin",
+  "description": "魚在跳霹靂舞：倒立用頭轉三圈，最後擺一個定格姿勢",
+  "fps": 30,
+  "frames": 120,
+  "root_policy": "free",
+  "tracks": [
+    {"op": "rotate", "axis": "pitch", "angle": 90, "curve": "ease_in_out", "at": [0, 10]},
+    {"op": "translate", "dir": "up", "amount": 0.33, "curve": "ease_in_out", "at": [0, 10]},
+    {"op": "rotate", "target": "fin_L", "axis": "pitch", "angle": 50, "curve": "ease_out", "at": [6, 14]},
+    {"op": "rotate", "target": "fin_R", "axis": "pitch", "angle": -50, "curve": "ease_out", "at": [6, 14]},
+    {"op": "rotate", "axis": "yaw", "angle": 360, "curve": "ease_in", "at": [8, 48]},
+    {"op": "rotate", "axis": "yaw", "angle": 360, "curve": "linear", "at": [48, 68]},
+    {"op": "rotate", "axis": "yaw", "angle": 360, "curve": "ease_out", "at": [68, 108]},
+    {"op": "wave", "axis": "yaw", "amp": 14, "freq_hz": 2.5, "span": [0.45, 1], "at": [12, 104], "envelope": {"in": 6, "out": 6}},
+    {"op": "curl", "axis": "yaw", "angle": 50, "curve": "back_out", "at": [104, 112]},
+    {"op": "rotate", "axis": "roll", "angle": 18, "curve": "back_out", "at": [104, 112]},
+    {"op": "rotate", "target": "spine", "axis": "roll", "angle": 20, "span": [0, 0.3], "curve": "ease_out", "at": [108, 112]}
+  ]
+}

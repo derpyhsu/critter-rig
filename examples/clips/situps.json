@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "situps",
+  "description": "魚做仰臥起坐：翻肚躺平，做五下，最後一下很吃力，再翻回來",
+  "fps": 30,
+  "frames": 120,
+  "seed": 11,
+  "tracks": [
+    {"op": "roll", "angle": 180, "curve": "ease_in_out", "at": [0, 12]},
+    {"op": "rotate", "target": "fin_L", "axis": "yaw", "angle": -40, "curve": "ease_out", "at": [6, 14], "return": true, "return_at": [104, 116]},
+    {"op": "rotate", "target": "fin_R", "axis": "yaw", "angle": 40, "curve": "ease_out", "at": [6, 14], "return": true, "return_at": [104, 116]},
+    {"op": "curl", "axis": "pitch", "angle": -90, "curve": "ease_in_out", "at": [14, 30], "return": true},
+    {"op": "rotate", "axis": "pitch", "angle": 45.0, "curve": "ease_in_out", "at": [14, 30], "return": true},
+    {"op": "curl", "axis": "pitch", "angle": -90, "curve": "ease_in_out", "at": [30, 46], "return": true},
+    {"op": "rotate", "axis": "pitch", "angle": 45.0, "curve": "ease_in_out", "at": [30, 46], "return": true},
+    {"op": "curl", "axis": "pitch", "angle": -85, "curve": "ease_in_out", "at": [46, 62], "return": true},
+    {"op": "rotate", "axis": "pitch", "angle": 42.5, "curve": "ease_in_out", "at": [46, 62], "return": true},
+    {"op": "curl", "axis": "pitch", "angle": -80, "curve": "ease_in_out", "at": [62, 80], "return": true},
+    {"op": "rotate", "axis": "pitch", "angle": 40.0, "curve": "ease_in_out", "at": [62, 80], "return": true},
+    {"op": "curl", "axis": "pitch", "angle": -60, "curve": "ease_in_out", "at": [80, 104], "return": true},
+    {"op": "rotate", "axis": "pitch", "angle": 30.0, "curve": "ease_in_out", "at": [80, 104], "return": true},
+    {"op": "shake", "target": "root", "amp": 4, "axes": ["pitch", "yaw"], "freq_hz": 10, "at": [84, 100], "envelope": {"in": 3, "out": 3}},
+    {"op": "bulge", "amount": 1.25, "center": 0.15, "width": 0.15, "curve": "ease_in_out", "at": [86, 100], "return": true},
+    {"op": "roll", "angle": -180, "curve": "ease_in_out", "at": [106, 120]}
+  ]
+}
