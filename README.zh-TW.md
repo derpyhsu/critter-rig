@@ -1,12 +1,25 @@
 # critter-rig
 
-**自動幫魚、鰻、蛇、蟲綁骨和做動畫，新動作用一句話描述就能產生。**
+**自動幫魚、鰻、蛇、蟲、蜘蛛、昆蟲、螃蟹綁骨和做動畫，新動作用一句話描述就能產生。**
 
 Mixamo 只處理人形角色，critter-rig 處理只有一條脊椎的生物，以及蜘蛛這類多腳生物。丟一個模型進去，它會找出頭、尾、上方和鰭，建骨架、算權重、套上一組動畫，輸出任何引擎都能讀的 `.glb`。動作是短短的 JSON 檔，所以 AI agent（或你自己）寫一句「被打到往後縮，彈回來時尾巴甩兩下」，就能得到一段通過檢查的動畫。
 
-> **狀態：早期（M0）。** 下面的功能用一般 Python 就能跑，也在 Blender 5.3 背景執行驗證過，但目前只用內建的測試生物測過，還沒試過真實模型。
+> **狀態：v0.2。** 一般 Python 就能跑，不用裝套件。已用真實的 CC0 掃描模型實測：草河豚、釣魚蛛、高腳蜘蛛、獨角仙、澤蟹，內建的每段動畫在每一隻上都通過檢查。還很年輕，難免有粗糙的地方。
 
 [English](README.md)
+
+## 示範
+
+真實的 CC0 掃描模型，由 critter-rig 自動綁骨、做動畫，沒有手動修改，用 Blender 算圖。每段動作都是從一句話產生的（原句留在動作檔的 `description`）。
+
+| | | |
+|---|---|---|
+| ![walk](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/walk.gif) | ![dance](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/dance.gif) | ![play dead](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/play_dead.gif) |
+| 釣魚蛛：內建 `walk` | 「八隻腳踩在地上，跟著音樂搖擺」 | 「戲劇化地裝死」 |
+| ![beetle disco](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/beetle_disco.gif) | ![huntsman exercise](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/huntsman_exercise.gif) | ![crab tantrum](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/crab_tantrum.gif) |
+| 獨角仙：「跳迪斯可，手指向天」 | 高腳蜘蛛：「做早操、開合跳」 | 澤蟹：「想往前走卻一直橫著走，氣到揮螯」 |
+
+模型：Sketchfab 上 [ffish.asia / floraZia.com](https://sketchfab.com/ffishAsia-and-floraZia) 的 CC0 掃描，減面到約 1.5 萬頂點。模型檔不在本 repo 裡。
 
 ## 會得到什麼
 
@@ -18,8 +31,10 @@ model.glb ──▶ 標記點 ──▶ 骨架 ──▶ 權重 ──▶ 動畫
 
 - **標記點附信心值**：沒把握的標紅，你只要修那一點，不用整隻手動綁。蟲兩端長得一樣，會直接標紅請你確認，不硬猜。
 - **所有生物共用一套骨架範本**：動作用身體位置（`u`：0 頭、1 尾）指定，不靠骨頭名稱，同一份動作套在 6 根骨頭的沙丁魚和 20 根骨頭的鰻魚上都成立。
-- **動作是資料**：9 種基本動作（`wave` 波動、`fin_flutter` 拍鰭、`translate` 位移、`rotate` 旋轉、`scale` 縮放、`shake` 抖動、`curl` 捲曲、`roll` 翻滾、`bulge` 局部膨脹）組合成 JSON；多腳生物另有 `gait` 步態、`body_bob` 身體起伏、`reach` 伸腳、`leg_curl` 縮腳（v0.2）。同一份檔案每次產生的動畫完全一樣。
-- **每段動畫都檢查**：循環接縫、關節角度上限、整體位移規則、關鍵影格精簡誤差、縮放有沒有傳到後面的骨頭、匯出檔讀回比對。骨架也檢查：骨頭預算、每頂點骨頭數、相鄰頂點權重有沒有突然換骨頭（鰭根皺摺）。
+- **動作是資料**：9 種基本動作（`wave` 波動、`fin_flutter` 拍鰭、`translate` 位移、`rotate` 旋轉、`scale` 縮放、`shake` 抖動、`curl` 捲曲、`roll` 翻滾、`bulge` 局部膨脹）組合成 JSON；多腳生物另有 `gait` 步態、`body_bob` 身體起伏、`reach` 伸腳、`leg_curl` 縮腳、`knee_turn` 膝蓋轉向。同一份檔案每次產生的動畫完全一樣。
+- **腳會踩住地面**：2 骨 IK 直接烘成一般的關鍵影格，身體起伏、轉向、被打時腳都不會滑。步伐、轉向和抬起的腳會依每條腿能伸多遠自動調整；模型裡腳是直的（像獨角仙），腳掌會站靠內一點，讓膝蓋能彎。
+- **每段動畫都檢查**：循環接縫、關節角度上限、整體位移規則、關鍵影格精簡誤差、縮放有沒有傳到後面的骨頭、匯出檔讀回比對。多腳生物另外檢查腳底打滑、腳和膝蓋穿地、腳伸不到、膝蓋翻面、腿打結。骨架也檢查：骨頭預算、每頂點骨頭數、相鄰頂點權重有沒有突然換骨頭（鰭根皺摺）。
+- **為真實掃描模型設計**：會丟掉色卡等離開主體的零件；頭尾方向看腳的左右對稱決定（螃蟹比較寬）；角不會被當成腳；被身體擋住或腳貼腳的地方，會從露出的一截把腳補回來。所有猜測都寫在報表裡。
 - **效能設定**：`mobile_low`、`mobile`、`hero` 決定骨頭上限、每個頂點受幾根骨頭影響、關鍵影格精度；骨架會自動縮到預算內，並說明刪了什麼。
 - **預覽頁**：three.js 播放、標記點、每段動畫的檢查結果，一鍵下載 MP4。
 
@@ -34,7 +49,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。v0.2 的多腳生物（待機、走、跑、轉向、受擊、死亡、出生、攻擊，腳會踩住地面；也會從真實模型自動找出腿，已用 CC0 蜘蛛掃描模型實測）：`spider`、`spider_long`、`insect`、`crab`，見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
+打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`，以及多腳的 `spider`、`spider_long`、`insect`、`crab`（[`presets/legged/`](presets/legged) 有 9 段：待機、走、跑、左右轉、受擊、死亡、出生、攻擊），見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
 
 用自己的模型：
 
@@ -103,7 +118,8 @@ python -m critter_rig preview --kind fish --clips presets/clips my_clips/
 - 多腳動畫假設地面是平的；IK 已經烘進動畫裡。
 - 權重是依距離算的預覽版，看動作夠用；正式權重應由 Blender 計算（規劃中）。
 - 很小的鰭（如細長的腹鰭）可能抓不到，要在 `creature.json` 補上。
-- 只吃未壓縮的 `.glb` 和 `.obj`；`.fbx` 請先用 Blender 轉檔。
+- 只吃未壓縮的 `.glb` 和 `.obj`；`.fbx` 請先用 Blender 轉檔。掃描模型請先減面到約 1.5 萬頂點（Blender：Merge by Distance，再用 Decimate）。
+- Blender 4.2 以後匯入時請勾 **Bones → Disable Bone Shape**，不然每根骨頭都會畫成球。
 - 整體旋轉的支點在身體中心，以頭或尾為支點的旋轉只是近似。
 
 ## Blender
@@ -126,6 +142,7 @@ critter_rig/io/         .glb 讀寫、.obj 讀取
 critter_rig/pose.py     姿勢與 glTF 軌道（含不會傳到子骨頭的縮放）
 critter_rig/checks.py   動畫與骨架檢查
 presets/clips/          8 段內建動畫          examples/clips/   用 prompt 做的動畫
+presets/legged/         9 段多腳動畫          examples/legged/  用 prompt 做的多腳動畫
 viewer/                 three.js 預覽頁       tools/            Blender 檢查腳本
 tests/                  python -m unittest discover -s tests -t .
 SPEC.md                 完整設計規格

@@ -4,6 +4,7 @@
 > 進度：**L0–L3 完成（Cocos 驗證延後）**。L0：IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`。L1：`gait`、`body_bob`、腳踩住規則（`critter_rig/legs.py`）、`presets/legged/` 的 `walk` 與 `idle`、`foot_slip`／`ground_penetration`／`leg_reach`／`knee_flip` 檢查（量的是精簡關鍵影格後、實際寫進檔案的動畫）。L2：`geometry/analyze_legs.py` 從模型找出身體與腿（體素深度分出身體、腿用網格連線分群、短附肢判斷頭端、兩段式門檻依腿的粗細調整），`--body auto|fish|legged`；真實模型 CC0 Fishing Spider（*Dolomedes orion*）減面到 1.5 萬頂點後全部檢查通過。測試在 `tests/test_legs.py`。
 > L3：`reach`、`leg_curl`、「跟著身體走」的腳（§7.3 的 `limb:`）、`leg_cross` 檢查、`root_policy: free` 的步態、報表的 `travel` 移動速度、`presets/legged/` 補齊 9 段（idle、walk、run、turn_left、turn_right、hit、death、spawn、attack），四種測試生物 × 三種 profile 全部通過；agent skill 已更新。
 > 尚未做：Cocos 匯入驗證（使用者決定延後）。
+> v0.2.0 發佈前，又用三隻真實 CC0 掃描（高腳蜘蛛、獨角仙、澤蟹）修了：色卡等零件、比長還寬的身體、扁平身體、角、貼著身體或彼此的腳、腳是直的（站姿 `stance`）、步伐與轉向依腳的可及範圍自動縮小、抬起的腳拉回可及範圍、膝蓋穿地檢查與 `knee_turn`。
 > 與 v0.1 的關係：沿用 `SPEC.md` 的生物空間、BL 單位、影格語意、組合規則、op 外掛介面、檢查與匯出流程；本文件只寫新增與不同的部分。
 
 ## 1. 一句話

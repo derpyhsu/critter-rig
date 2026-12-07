@@ -49,7 +49,8 @@ Read `schema/motion.schema.json` for the parameters. The ops:
 | `gait` | legged only: feet step, plant and slide back (IK baked); `pattern`, `direction`, `stride`, `lift`, `duty` | 走、跑、爬、轉身、後退 |
 | `body_bob` | body rises, sways or nods while planted feet stay put | 呼吸、待機、緊張地晃 |
 | `reach` | legged only: move feet to an `offset` (BL, x = outward); `follow` 1 rides with the body, 0 stays in the world | 舉腳、示威、揮腳、攻擊、挪一隻腳 |
-| `leg_curl` | legged only: fold legs in, knees up; folded legs ride with the body | 死掉縮腳、嚇到縮起來、空降時收腳 |
+| `leg_curl` | legged only: fold legs in, knees up; folded legs ride with the body; `spread` 0 folds them along the body | 死掉縮腳、嚇到縮起來、空降時收腳 |
+| `knee_turn` | legged only: turn knees toward the belly (a creature on its back) | 翻肚、四腳朝天、仰躺掙扎 |
 
 Words → numbers:
 
@@ -70,7 +71,8 @@ Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit
 - Any leg no op moves stays planted; the body can bob, turn, get hit and the knees take it up. IK is baked into plain bone keys.
 - 走快一點 → more `cycles` or a shorter clip; 步伐大一點 → `stride` (too long fails `leg_reach`); 跑 → `duty` 0.5. `pitch` angle < 0 = nose up.
 - `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
-- Leg checks: `foot_slip`, `ground_penetration`, `leg_reach`, `knee_flip`, `leg_cross`. A body that rolls over with folded legs must rise first, or feet sweep through the floor.
+- Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
+- Strides, turns and raised legs are fitted to each leg's reach automatically (the report says so). Body moves (translate, rotate, shake) are not: on short or straight legs keep them small.
 
 After a change, show the user the diff, not the whole file.
 
