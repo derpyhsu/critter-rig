@@ -45,18 +45,29 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     n = len(spine)
     proj = _fast_projector(rig.centerline)
 
-    fins = {}
+    legs = getattr(rig, "legs", {}) or {}
+    fins, leg_idx = {}, {}
     for i, j in enumerate(joints):
-        if j.chain not in ("root", "spine"):
+        if j.chain in legs:
+            leg_idx.setdefault(j.chain, []).append(i)
+        elif j.chain not in ("root", "spine"):
             fins.setdefault(j.chain, []).append(i)
     fin_segments = {}
     for chain, idx in fins.items():
         fin_segments[chain] = (joints[idx[0]].pos, _fin_tip(rig, chain, idx, joints))
+    leg_paths = {c: _leg_path(rig, c, idx) for c, idx in leg_idx.items()}
+    bl = rig.body_length
 
-    # Pass 1: where along the body each vertex sits, and how far out.
+    # Pass 1: where along the body each vertex sits, and how far out. Each
+    # vertex also gets its nearest leg (legs only ever weight their own
+    # vertices, spec-v0.2-legs §6.2).
     sp = [proj(p) for p in mesh.positions]
+    near_leg = [_nearest_leg(p, leg_paths) for p in mesh.positions] if leg_paths \
+        else [None] * len(mesh.positions)
     bins = [[] for _ in range(N_BINS)]
-    for s, d in sp:
+    for (s, d), nl in zip(sp, near_leg):
+        if nl is not None and nl[1] > 0.15 and nl[2] < 0.5 * d:
+            continue          # a leg vertex: keep it out of the body's thickness
         bins[min(N_BINS - 1, int(s * N_BINS))].append(d)
     radius = []
     for b in bins:
@@ -69,14 +80,25 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     # Pass 2: raw weights per vertex.
     raw = []
     fin_counts = {c: 0 for c in fins}
-    bl = rig.body_length
-    for p, (s, d) in zip(mesh.positions, sp):
+    leg_counts = {c: 0 for c in leg_paths}
+    for p, (s, d), nl in zip(mesh.positions, sp, near_leg):
         r_body = radius[min(N_BINS - 1, int(s * N_BINS))]
         w = {}
         # How far outside the body surface (0 inside .. 1 clearly outside).
         # Every factor is continuous in the vertex position, so weights never
         # jump between neighbouring vertices (no tearing where fins meet body).
         outside = smoothstep(1.0 * r_body, 1.3 * r_body + 0.004 * bl, d)
+        if nl is not None:
+            chain, v, dl = nl
+            near = 1.0 - smoothstep(0.06 * bl, 0.12 * bl, dl)
+            wl = near * max(outside, smoothstep(0.02, 0.15, v))
+            if wl > 0.0:
+                if wl > 0.5:
+                    leg_counts[chain] += 1
+                _hat_at(w, leg_idx[chain], leg_paths[chain][1], v, wl)
+                _hat(w, spine, s, 1.0 - wl)
+                raw.append(w)
+                continue
         best = None
         if fin_segments and outside > 0.0:
             for chain, (a, b) in fin_segments.items():
@@ -99,6 +121,9 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     # Pass 3: smooth along the surface where weights change abruptly (fin
     # roots, tail fin), so neighbouring vertices never flip between bones.
     raw, smoothed = _smooth(raw, mesh, bl, smooth_radius_bl)
+    if leg_idx:
+        leg_of = {i: c for c, idx in leg_idx.items() for i in idx}
+        raw = [_one_leg(w, leg_of) for w in raw]
     out_j, out_w = [], []
     for w in raw:
         js, ws = _top(w, max_influences, min_weight)
@@ -107,6 +132,7 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     notes = ["preview skinning (distance based, not Blender bone heat)",
              f"weights smoothed along the surface at {smoothed} vertices"]
     notes += [f"{c}: {k} vertices" for c, k in sorted(fin_counts.items())]
+    notes += [f"{c}: {k} vertices" for c, k in sorted(leg_counts.items())]
     return Weights(out_j, out_w, notes)
 
 
@@ -222,6 +248,65 @@ def _fin_tip(rig, chain, idx, joints):
     seg = rig.skeleton.lengths.get(chain, 0.0) * rig.body_length / len(idx)
     last = joints[idx[-1]]
     return M.add(last.pos, M.scale(M.mat3_column(last.rot, 1), seg))
+
+
+def _leg_path(rig, chain, idx):
+    """(points, bone start fractions + [1.0]) for a leg: every bone head, then
+    the tip; fractions are by length along the leg."""
+    pts = [rig.joints[i].pos for i in idx] + [rig.legs[chain]["tip"]]
+    seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
+    total = sum(seg) or 1.0
+    starts, acc = [], 0.0
+    for L in seg:
+        starts.append(acc / total)
+        acc += L
+    return pts, starts + [1.0], seg, total
+
+
+def _nearest_leg(p, leg_paths):
+    """(chain, fraction along the leg, distance) of the closest leg."""
+    best = None
+    for chain, (pts, _, seg, total) in leg_paths.items():
+        acc = 0.0
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            t, d = _segment_param(p, a, b)
+            if best is None or d < best[2]:
+                best = (chain, (acc + t * seg[k]) / total, d)
+            acc += seg[k]
+    return best
+
+
+def _one_leg(w, leg_of):
+    """Keep only the leg with the most weight on this vertex (smoothing along
+    the body can mix two neighbouring legs near their roots)."""
+    per = {}
+    for j, x in w.items():
+        if j in leg_of:
+            per[leg_of[j]] = per.get(leg_of[j], 0.0) + x
+    if len(per) < 2:
+        return w
+    keep = max(per, key=lambda c: (per[c], c))
+    out = {j: x for j, x in w.items() if j not in leg_of or leg_of[j] == keep}
+    total = sum(out.values()) or 1.0
+    return {j: x / total for j, x in out.items()}
+
+
+def _hat_at(w, idx, bounds, v, total):
+    """Like _hat, for a chain whose bones have different lengths: tents centered
+    on each bone's middle, using the bone bounds (fractions, ending in 1.0)."""
+    mids = [(a + b) / 2 for a, b in zip(bounds, bounds[1:])]
+    if v <= mids[0]:
+        w[idx[0]] = w.get(idx[0], 0.0) + total
+        return
+    if v >= mids[-1]:
+        w[idx[-1]] = w.get(idx[-1], 0.0) + total
+        return
+    for k in range(len(mids) - 1):
+        if mids[k] <= v <= mids[k + 1]:
+            f = (v - mids[k]) / (mids[k + 1] - mids[k])
+            w[idx[k]] = w.get(idx[k], 0.0) + total * (1 - f)
+            w[idx[k + 1]] = w.get(idx[k + 1], 0.0) + total * f
+            return
 
 
 def _hat(w, idx, s, total):

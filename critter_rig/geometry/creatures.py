@@ -250,6 +250,109 @@ def worm(name="worm"):
     return mesh, _truth(truth, name)
 
 
+def _tube(bld, pts, radii, ring=8):
+    """A closed tube through pts with per-point radius; frames by parallel
+    transport so the rings do not twist at bends."""
+    n = len(pts)
+    tangents = []
+    for i in range(n):
+        a, b = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
+        tangents.append(M.normalize(M.sub(b, a)))
+    ref = (0.0, 0.0, 1.0) if abs(tangents[0][2]) < 0.9 else (1.0, 0.0, 0.0)
+    u = M.normalize(M.sub(ref, M.scale(tangents[0], M.dot(ref, tangents[0]))))
+    rings = []
+    for i in range(n):
+        t = tangents[i]
+        u = M.normalize(M.sub(u, M.scale(t, M.dot(u, t))))
+        v = M.cross(t, u)
+        rings.append([bld.v(M.add(pts[i], M.add(M.scale(u, radii[i] * math.cos(2 * math.pi * k / ring)),
+                                                 M.scale(v, radii[i] * math.sin(2 * math.pi * k / ring)))))
+                      for k in range(ring)])
+    start = bld.v(M.sub(pts[0], M.scale(tangents[0], radii[0] * 0.5)))
+    end = bld.v(M.add(pts[-1], M.scale(tangents[-1], radii[-1] * 0.5)))
+    for k in range(ring):
+        k1 = (k + 1) % ring
+        bld.triangles.append((start, rings[0][k1], rings[0][k]))
+        bld.triangles.append((end, rings[-1][k], rings[-1][k1]))
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(ring):
+            k1 = (k + 1) % ring
+            bld.quad(r0[k], r0[k1], r1[k1], r1[k])
+
+
+def _leg_path(root, knee, tip, n=18):
+    """Points along a leg that arches through the knee: two quadratic Bezier
+    halves joined at the knee, so the knee is the highest point."""
+    out = []
+    a_ctrl = M.lerp(root, (knee[0], knee[1], root[2] + (knee[2] - root[2]) * 1.15), 0.6)
+    b_ctrl = M.lerp(tip, (knee[0], knee[1], knee[2]), 0.75)
+
+    def bez(p0, c, p1, t):
+        return M.add(M.add(M.scale(p0, (1 - t) ** 2), M.scale(c, 2 * (1 - t) * t)), M.scale(p1, t * t))
+    half = n // 2
+    for i in range(half):
+        out.append(bez(root, a_ctrl, knee, i / half))
+    for i in range(half + 1):
+        out.append(bez(knee, b_ctrl, tip, i / half))
+    return out
+
+
+# Leg placement per pair, front to back: where the root sits along the
+# cephalothorax (fraction), the leg's heading from straight out to the side
+# (degrees, negative = toward the head) and its reach (BL).
+_LEG_LAYOUT = {
+    3: [(0.25, -40.0, 0.55), (0.5, 0.0, 0.5), (0.75, 40.0, 0.6)],
+    4: [(0.2, -55.0, 0.8), (0.4, -20.0, 0.7), (0.6, 15.0, 0.68), (0.8, 45.0, 0.78)],
+    5: [(0.15, -60.0, 0.6), (0.33, -30.0, 0.62), (0.5, 0.0, 0.62), (0.67, 30.0, 0.62), (0.85, 55.0, 0.6)],
+}
+GROUND_Z = -0.24
+
+
+def spider(pairs=4, leg_scale=1.0, name="spider"):
+    """Cephalothorax + abdomen + `pairs` pairs of arched legs standing on a
+    flat ground at z = GROUND_Z. Body length (head to abdomen tip) is 1 BL."""
+    ceph = _Body(-0.5, 0.42, lambda s: 0.13 * math.sin(math.pi * min(max(s, 0.02), 0.98)) ** 0.5,
+                 lambda s: 0.085 * math.sin(math.pi * min(max(s, 0.02), 0.98)) ** 0.5)
+    abd = _Body(-0.1, 0.6, lambda s: 0.19 * math.sin(math.pi * min(max(s, 0.02), 0.98)) ** 0.6,
+                lambda s: 0.16 * math.sin(math.pi * min(max(s, 0.02), 0.98)) ** 0.6,
+                z_off=lambda s: 0.04 * math.sin(math.pi * s))
+    bld = _Builder()
+    ceph.build(bld, 18, 18)
+    abd.build(bld, 22, 18)
+    truth = {
+        "mk_head": (0.0, -0.5, 0.0),
+        "mk_tail": abd.center(1.0),
+        "mk_spine_1": (0.0, -0.25, 0.0),
+        "mk_spine_2": (0.0, 0.0, 0.02),
+        "mk_spine_3": abd.center(0.58),
+        "mk_up": (0.0, 0.0, 0.3),
+        "mk_ground": (0.0, 0.0, GROUND_Z),
+    }
+    for k, (f, heading, reach) in enumerate(_LEG_LAYOUT[pairs]):
+        reach *= leg_scale
+        s = 0.15 + 0.7 * f
+        c = ceph.center(s)
+        for side, tag in ((1.0, "L"), (-1.0, "R")):
+            ang = math.radians(heading)
+            out = (side * math.cos(ang), math.sin(ang), 0.0)   # +X is the creature's left
+            root = (c[0] + side * ceph.a(s) * 0.85, c[1], c[2] - ceph.b(s) * 0.2)
+            knee = M.add(root, M.add(M.scale(out, reach * 0.38), (0.0, 0.0, 0.2 * leg_scale ** 0.5)))
+            tip = M.add(root, M.scale(out, reach))
+            tip = (tip[0], tip[1], GROUND_Z)
+            path = _leg_path(root, knee, tip)
+            radii = [0.022 - 0.015 * i / (len(path) - 1) for i in range(len(path))]
+            _tube(bld, path, radii)
+            leg = f"leg_{tag}{k + 1}"
+            truth[f"mk_{leg}_root"] = root
+            truth[f"mk_{leg}_knee"] = knee
+            truth[f"mk_{leg}_tip"] = tip
+    mesh = Mesh(bld.positions, bld.triangles, base_color=(0.3, 0.25, 0.2, 1.0), name=name)
+    return mesh, _truth(truth, name)
+
+
+LEGGED = {"spider", "spider_long", "insect", "crab"}
+
+
 def _truth(markers, name):
     return {
         "name": name,
@@ -264,6 +367,10 @@ KINDS = {
     "eel": eel,
     "snake": snake,
     "worm": worm,
+    "spider": spider,
+    "spider_long": lambda: spider(leg_scale=1.5, name="spider_long"),
+    "insect": lambda: spider(pairs=3, name="insect"),
+    "crab": lambda: spider(pairs=5, name="crab"),
 }
 
 

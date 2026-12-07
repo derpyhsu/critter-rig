@@ -50,7 +50,10 @@ def clip_length(ev, th):
 
 def bone_count(rig, th):
     n = len(rig.joints)
-    return {"ok": n <= th["bones"]["max"], "value": f"{n} / {th['bones']['max']}"}
+    limit = th["bones"]["max"]
+    if getattr(rig, "legs", None):
+        limit = th["bones"].get("legged", {}).get("max", limit)
+    return {"ok": n <= limit, "value": f"{n} / {limit}"}
 
 
 def influences(weights, th):

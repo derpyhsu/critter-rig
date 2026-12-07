@@ -6,14 +6,22 @@ local +Z is the creature's up.
 """
 
 import math
+import re
 
+from ..core import ik
 from ..core import mathutil as M
 from ..core.ops.base import Skeleton
 
 FIN_CHAINS = ("fin_L", "fin_R", "fin_D", "fin_V")
+LEGGED_DEFAULT = {"max": 27, "spine_max": 2, "spine_min": 1, "leg_bones": 3}
 DEFAULT_THRESHOLDS = {
-    "bones": {"max": 16, "spine_max": 10, "spine_min": 5, "fin_max_per_chain": 3},
+    "bones": {"max": 16, "spine_max": 10, "spine_min": 5, "fin_max_per_chain": 3,
+              "legged": dict(LEGGED_DEFAULT)},
 }
+_LEG_MARKER = re.compile(r"^mk_(leg_[LR][1-9])_root$")
+# How a leg's bones split its two parts (root->knee, knee->tip), by bone count
+# (spec-v0.2-legs §6.1). The knee is always a joint.
+LEG_SPLITS = {2: ((1.0,), (1.0,)), 3: ((1.0,), (0.65, 0.35)), 4: ((0.3, 0.7), (0.65, 0.35))}
 
 
 class Joint:
@@ -29,12 +37,15 @@ class Joint:
 
 
 class Rig:
-    def __init__(self, joints, skeleton, body_length, centerline, notes):
+    def __init__(self, joints, skeleton, body_length, centerline, notes, legs=None):
         self.joints = joints
         self.skeleton = skeleton
         self.body_length = body_length
         self.centerline = centerline   # [(point, arc fraction)] head -> tail
         self.notes = notes             # budget decisions, for the report
+        # Per leg chain: {"root", "knee", "tip", "side"} in creature space; side
+        # is the unit direction the knee bulges out to (the IK pole).
+        self.legs = legs or {}
 
     def index(self, name):
         for i, j in enumerate(self.joints):
@@ -158,6 +169,58 @@ def allocate(fins_present, thresholds, fin_bones=1):
     return spine, fins, notes
 
 
+def legs_in(markers):
+    """Leg chains with all three markers (root, knee, tip), sorted."""
+    out = []
+    for k in markers:
+        m = _LEG_MARKER.match(k)
+        if m and f"mk_{m.group(1)}_knee" in markers and f"mk_{m.group(1)}_tip" in markers:
+            out.append(m.group(1))
+    return sorted(out)
+
+
+def allocate_legged(n_legs, fins_present, thresholds):
+    """Bone counts for a legged creature (spec-v0.2-legs §4.3). Legs are never
+    dropped: a missing leg is a visible error, not a performance trade."""
+    lb = dict(LEGGED_DEFAULT)
+    lb.update(thresholds["bones"].get("legged", {}))
+    notes = []
+    spine = lb["spine_max"]
+    leg_bones = min(max(lb["leg_bones"], 2), max(LEG_SPLITS))
+    fins = {f: 1 for f in fins_present}
+
+    def total():
+        return 1 + spine + leg_bones * n_legs + sum(fins.values())
+
+    if total() > lb["max"] and leg_bones > 2:
+        leg_bones = 2
+        notes.append("legs cut to 2 bones each to fit the bone budget")
+    for small in ("fin_D", "fin_V", "tail_fin", "fin_L", "fin_R"):
+        if total() > lb["max"] and small in fins:
+            del fins[small]
+            notes.append(f"{small} merged into the body (no own bone) to fit the bone budget")
+    while total() > lb["max"] and spine > lb["spine_min"]:
+        spine -= 1
+    if spine < lb["spine_max"]:
+        notes.append(f"body cut to {spine} bones to fit the bone budget")
+    if total() > lb["max"]:
+        raise RigError(f"needs {total()} bones even after cuts; legged budget is {lb['max']}")
+    return spine, leg_bones, fins, notes
+
+
+def _leg_points(root, knee, tip, n):
+    upper, lower = LEG_SPLITS[n]
+    pts, acc = [root], 0.0
+    for f in upper:
+        acc += f
+        pts.append(M.lerp(root, knee, acc))
+    acc = 0.0
+    for f in lower:
+        acc += f
+        pts.append(M.lerp(knee, tip, acc))
+    return pts          # n + 1 points: every bone's head, then the tip
+
+
 # --- build ---------------------------------------------------------------------
 
 def build(markers, thresholds=None, fin_bones=1, body_length=None):
@@ -174,7 +237,13 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     has_tail_fin = "mk_tail_fin_tip" in markers
     if has_tail_fin:
         fins_present.append("tail_fin")
-    n_spine, fins, notes = allocate(fins_present, thresholds, fin_bones)
+    legs = legs_in(markers)
+    if legs:
+        n_spine, leg_bones, fins, notes = allocate_legged(len(legs), fins_present, thresholds)
+        has_tail_fin = "tail_fin" in fins
+    else:
+        n_spine, fins, notes = allocate(fins_present, thresholds, fin_bones)
+        leg_bones = 0
 
     if body_length is None:
         far = markers.get("mk_tail_fin_tip", markers["mk_tail"])
@@ -190,7 +259,29 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
 
     chains = {"spine": [i / n_spine for i in range(n_spine)]}
     lengths = {"spine": spine_len / body_length}
-    for chain in sorted(fins):
+    leg_info = {}
+    for chain in sorted(list(fins) + legs):
+        if chain in legs:
+            root, knee, tip = (markers[f"mk_{chain}_{p}"] for p in ("root", "knee", "tip"))
+            if M.dist(root, tip) < 1e-6 or M.dist(root, knee) < 1e-6 or M.dist(knee, tip) < 1e-6:
+                raise RigError(f"{chain}: root, knee and tip markers must be apart")
+            side = ik.knee_side(root, knee, tip) or up
+            pts = _leg_points(root, knee, tip, leg_bones)
+            seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
+            total = sum(seg)
+            f, _ = project(line, root)
+            parent = spine_index[min(n_spine - 1, int(f * n_spine))]
+            us, acc = [], 0.0
+            for k in range(leg_bones):
+                us.append(acc / total)
+                acc += seg[k]
+                rot = ik.segment_frame(pts[k], pts[k + 1], side)
+                joints.append(Joint(f"{chain}_{k:02d}", parent, chain, us[-1], pts[k], rot))
+                parent = len(joints) - 1
+            chains[chain] = us
+            lengths[chain] = total / body_length
+            leg_info[chain] = {"root": root, "knee": knee, "tip": tip, "side": side}
+            continue
         n = fins[chain]
         if chain == "tail_fin":
             a, b = markers["mk_tail"], markers["mk_tail_fin_tip"]
@@ -214,7 +305,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]
-    return Rig(joints, skeleton, body_length, line, notes)
+    return Rig(joints, skeleton, body_length, line, notes, leg_info)
 
 
 def rest_world_check(rig):

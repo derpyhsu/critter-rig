@@ -97,6 +97,9 @@ def prepare(model=None, kind=None, creature=None, use_truth=False, up="z"):
         markers = _markers_from(cj)
         notes.append(f"markers from {os.path.basename(creature)}")
         return mesh, markers, cj.get("body_length"), cj, notes
+    if truth and kind in creatures.LEGGED and not use_truth:
+        use_truth = True
+        notes.append("leg detection is not built yet (spec-v0.2-legs L2): using the generator's markers")
     if use_truth and truth:
         markers = _markers_from(truth)
         notes.append("markers: true positions from the generator (analysis skipped)")

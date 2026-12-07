@@ -34,7 +34,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。
+打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。v0.2 的多腳生物（開發中，目前只有骨架與權重，還不會走路）：`spider`、`spider_long`、`insect`、`crab`，見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
 
 用自己的模型：
 

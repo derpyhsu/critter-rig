@@ -35,7 +35,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-Open <http://127.0.0.1:8765/viewer/>, pick a clip, press play. Built-in test creatures: `fish`, `fish_nodorsal`, `eel`, `snake`, `worm`.
+Open <http://127.0.0.1:8765/viewer/>, pick a clip, press play. Built-in test creatures: `fish`, `fish_nodorsal`, `eel`, `snake`, `worm`. Legged ones for v0.2 (in progress, rig and weights only so far, no walking yet): `spider`, `spider_long`, `insect`, `crab`; see [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md).
 
 Your own model:
 
