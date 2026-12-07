@@ -573,6 +573,13 @@
                 "description": "0 rest, 1 fully tucked.",
                 "default": 1.0
               },
+              "spread": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How far out to the side the tucked feet point. 0: along the body, hugging its sides (lets the body roll onto that side).",
+                "default": 0.35
+              },
               "curve": {
                 "enum": [
                   "linear",

@@ -400,6 +400,15 @@ class ReachAndCurlTest(unittest.TestCase):
                         self.assertLessEqual(d, last + 1e-9)       # only ever closer
                     last = d
 
+    def test_spread_0_folds_feet_along_the_body(self):
+        sk = self.rig.skeleton
+        for chain in ("leg_L2", "leg_R3"):
+            root = sk.reach[chain][0]
+            flat = M.add(sk.feet[chain], curlmod.tucked(sk, chain, 1.0, spread=0.0))
+            wide = M.add(sk.feet[chain], curlmod.tucked(sk, chain, 1.0))
+            self.assertLess(abs(flat[0] - root[0]), 1e-9)
+            self.assertGreater(abs(wide[0]), abs(flat[0]))
+
     def test_curled_legs_roll_over_with_the_body(self):
         rig = self.rig
         clip = _clip("d", [{"op": "leg_curl", "at": [0, 8]},

@@ -17,13 +17,16 @@ PARAMS = [
     P.target("legs", P.LEG_TARGETS),
     P.Param("amount", "number", default=1.0, minimum=0, maximum=1,
             doc="0 rest, 1 fully tucked."),
+    P.Param("spread", "number", default=0.35, minimum=0, maximum=1,
+            doc="How far out to the side the tucked feet point. 0: along the body, "
+                "hugging its sides (lets the body roll onto that side)."),
     P.CURVE, P.AT, P.RETURN, P.RETURN_AT, P.RETURN_CURVE,
 ]
 
 TUCK = 0.5       # tucked foot distance from the leg root, as a share of the leg's full reach
 
 
-def tucked(skeleton, chain, k=1.0):
+def tucked(skeleton, chain, k=1.0, spread=0.35):
     """Offset (BL) from the rest foothold to the foot tucked by k (0..1), or
     None. The foot swings around its leg root, so a half-tucked leg never
     passes closer to its root than the leg can fold. Tucked feet are drawn in beside the body, knees high,
@@ -51,7 +54,7 @@ def tucked(skeleton, chain, k=1.0):
     # without the folded feet sweeping through the floor.
     ys = sorted(skeleton.reach[c][0][1] for c in skeleton.reach)
     mid = 0.5 * (ys[0] + ys[-1])
-    a1 = math.atan2(-0.94 if root[1] <= mid else 0.94, 0.35 * side)
+    a1 = math.atan2(-0.94 if root[1] <= mid else 0.94, spread * side)
     da = (a1 - a0 + math.pi) % (2.0 * math.pi) - math.pi
     a = a0 + da * k
     h = h0 + (h1 - h0) * k
@@ -69,7 +72,7 @@ def evaluate(ctx, p, frame):
         return {}
     out = {}
     for chain in ctx.skeleton.leg_chains(p["target"]) or []:
-        off = tucked(ctx.skeleton, chain, r * p["amount"])
+        off = tucked(ctx.skeleton, chain, r * p["amount"], p["spread"])
         if off is not None:
             out["limb:" + chain] = off + (r,)
     return out
