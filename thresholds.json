@@ -4,7 +4,7 @@
     "mobile_low": {
       "description": "Many creatures on screen on low-end phones: fewest bones, 2 influences, coarser keys.",
       "bones": { "max": 10, "spine_max": 6, "spine_min": 4, "fin_max_per_chain": 1 },
-      "skin": { "max_influences": 2, "min_weight": 0.02 },
+      "skin": { "max_influences": 2, "min_weight": 0.02, "max_weight_gradient": 80 },
       "keys": { "reduce_tolerance_deg": 0.6, "reduce_tolerance_bl": 0.003, "reduce_tolerance_scale": 0.004 }
     },
     "mobile": {
@@ -20,6 +20,7 @@
       "keys": { "reduce_tolerance_deg": 0.1, "reduce_tolerance_bl": 0.0005, "reduce_tolerance_scale": 0.001 }
     }
   },
+  "skin": { "smooth_radius_bl": 0.04, "max_weight_gradient": 45 },
   "keys": { "fps": 30, "max_clip_frames": 120 },
   "loop": { "seam_rot_deg": 0.5, "seam_loc_bl": 0.001 },
   "limits": { "spine_joint_deg": 45, "scale_leak": 0.03 },

@@ -203,3 +203,48 @@ class BulgeTest(unittest.TestCase):
         scaled = {self.rig.joints[j].name for j, prop, _, _ in chans if prop == "scale"}
         self.assertIn("root", scaled)
         self.assertNotIn(self.rig.skeleton.chains["spine"][-1].name, scaled)
+
+
+class WeightSmoothnessTest(unittest.TestCase):
+    """Neighbouring vertices must not flip between bones (fin-root creases)."""
+
+    def test_fin_roots_blend_gradually(self):
+        th = load_thresholds()
+        for kind in ("fish", "eel", "snake", "worm"):
+            mesh, truth = creatures.make(kind)
+            rig = rigmod.build(truth["markers"])
+            w = skinmod.compute(mesh, rig)
+            g, _ = skinmod.gradient(mesh, w, rig.body_length)
+            self.assertLessEqual(g, th["skin"]["max_weight_gradient"], kind)
+
+    def test_check_catches_unsmoothed_fin_roots(self):
+        limit = load_thresholds()["skin"]["max_weight_gradient"]
+        for kind in ("fish", "eel"):
+            mesh, truth = creatures.make(kind)
+            rig = rigmod.build(truth["markers"])
+            hard = skinmod.compute(mesh, rig, smooth_radius_bl=0)
+            g, _ = skinmod.gradient(mesh, hard, rig.body_length)
+            self.assertGreater(g, limit, kind)
+
+    def test_seam_duplicates_get_the_same_weights(self):
+        from critter_rig.geometry.mesh import Mesh
+        mesh, truth = creatures.make("fish")
+        # Split every vertex of the first 200 triangles into its own copy, as a
+        # UV seam would.
+        pos = list(mesh.positions)
+        tris = []
+        for n, t in enumerate(mesh.triangles):
+            if n < 200:
+                base = len(pos)
+                pos.extend(mesh.positions[i] for i in t)
+                tris.append((base, base + 1, base + 2))
+            else:
+                tris.append(t)
+        split = Mesh(pos, tris)
+        rig = rigmod.build(truth["markers"])
+        w = skinmod.compute(split, rig)
+        ids, _ = skinmod.weld(split.positions, rig.body_length)
+        seen = {}
+        for v, i in enumerate(ids):
+            mine = {j: round(x, 9) for j, x in zip(w.joints[v], w.weights[v]) if x > 0}
+            self.assertEqual(seen.setdefault(i, mine), mine)

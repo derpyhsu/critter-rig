@@ -213,6 +213,7 @@
    - 以 Data Transfer（最近面、插值）把權重轉回原網格。
 4. 鰭的頂點由自動權重自然分給鰭骨；若使用者另外建立了 `fin_L`、`fin_R`、`fin_D`、`fin_V`、`tail_fin` 頂點群組，則以群組為準，權重優先指給對應鰭骨，並與脊椎骨在交界處平滑過渡（進階選項，不是必要步驟）。
 5. 後處理：正規化、每頂點最多 4 根骨頭（`thresholds.json` 的 `skin.max_influences`）、清除小於 0.01 的權重後再正規化。
+6. 預覽權重（不經 Blender，`geometry/skin.py`）：依距離算出後，在權重突變處（相鄰頂點差 > 0.25，多半是鰭根、尾鰭）沿網格擴散平滑，範圍約 `skin.smooth_radius_bl`（預設 0.04 BL）；同位置的接縫頂點先合併，拿到相同權重。2 根骨的設定在三根骨交會處（鰭＋兩節脊椎）必須丟一根，仍會有小階梯，所以 `weight_gradient` 上限放寬。
 
 ### 7.5 `clips`：產生動作
 
@@ -369,6 +370,7 @@ class Wave(Op):
 | `bone_count` | 骨頭總數 | ≤ `bones.max`（預設 16） |
 | `max_influences` | 每頂點骨頭數 | ≤ 4 |
 | `unweighted_verts` | 權重總和為 0 的頂點 | 0 |
+| `weight_gradient` | 相鄰頂點（同位置的接縫頂點視為同一點）任一骨頭權重差 ÷ 邊長，取最大值，單位每 BL。太大＝鰭根皺摺、收鰭時鋸齒 | ≤ 45；`mobile_low`（2 根骨）≤ 80 |
 | `key_reduction` | 精簡後與 bake 結果的最大誤差；關鍵影格數以**匯出後的 `.glb`** 計算 | ≤ 0.25° |
 | `export_roundtrip` | 匯出後重新匯入，抽樣比對姿勢 | 旋轉 ≤ 0.5° |
 | `determinism` | 同一輸入跑兩次，core 評估結果的雜湊相同；匯出檔的姿勢在容許誤差內相同 | 只在測試中執行 |

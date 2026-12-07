@@ -119,7 +119,8 @@ def low_confidence(markers, th):
 
 def build(mesh, markers, body_length, clips, th, fin_bones=1):
     rig = rigmod.build({k: v["pos"] for k, v in markers.items()}, th, fin_bones, body_length)
-    weights = skinmod.compute(mesh, rig, th["skin"]["max_influences"], th["skin"]["min_weight"])
+    weights = skinmod.compute(mesh, rig, th["skin"]["max_influences"], th["skin"]["min_weight"],
+                              th["skin"].get("smooth_radius_bl", 0.04))
     bl = rig.body_length
     tol_deg = th["keys"]["reduce_tolerance_deg"]
     tol_loc = th["keys"]["reduce_tolerance_bl"] * bl
@@ -151,7 +152,8 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
     out_clips = _pad_channels(out_clips, rig)
     rig_checks = {"bone_count": checks.bone_count(rig, th),
                   "max_influences": checks.influences(weights, th),
-                  "unweighted_verts": checks.unweighted(weights)}
+                  "unweighted_verts": checks.unweighted(weights),
+                  "weight_gradient": checks.weight_gradient(mesh, weights, rig, th)}
     return rig, weights, out_clips, infos, rig_checks
 
 

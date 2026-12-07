@@ -20,7 +20,7 @@ model.glb ──▶ markers ──▶ skeleton ──▶ skin weights ──▶ 
 - **Markers with confidence.** Each marker says how sure it is. Low ones are shown red, so you fix one point instead of rigging by hand. A worm (same at both ends) is flagged on purpose rather than guessed.
 - **One skeleton template for every creature.** Motions address the body by position (`u`: 0 = head, 1 = tail), not bone names, so the same clip fits a 6-bone sardine and a 20-bone eel.
 - **Motions as data.** 9 building blocks — `wave`, `fin_flutter`, `translate`, `rotate`, `scale`, `shake`, `curl`, `roll`, `bulge` — composed in a JSON file. Deterministic: same file, same animation, every time.
-- **Checks on every clip.** Loop seams, joint limits, root motion policy, key reduction error, scale leaking into child bones, and a read-back of the exported file.
+- **Checks on every clip.** Loop seams, joint limits, root motion policy, key reduction error, scale leaking into child bones, and a read-back of the exported file. The rig is checked too: bone budget, bones per vertex, and skin weights that flip between neighbouring vertices (creases at fin roots).
 - **Performance profiles.** `mobile_low`, `mobile`, `hero` set bone budget, bones per vertex and key tolerance; the rig shrinks to fit and says what it cut.
 - **A viewer.** three.js page with playback, markers, per-clip checks and one-click MP4 export.
 

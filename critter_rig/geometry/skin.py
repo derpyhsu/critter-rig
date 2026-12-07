@@ -39,7 +39,7 @@ def _fast_projector(line):
     return lambda p: rigmod.project(coarse, p)
 
 
-def compute(mesh, rig, max_influences=4, min_weight=0.01):
+def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04):
     joints = rig.joints
     spine = [i for i, j in enumerate(joints) if j.chain == "spine"]
     n = len(spine)
@@ -66,8 +66,8 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01):
         if radius[k] == 0.0:
             radius[k] = max(radius) * 0.2
 
-    # Pass 2: weights.
-    out_j, out_w = [], []
+    # Pass 2: raw weights per vertex.
+    raw = []
     fin_counts = {c: 0 for c in fins}
     bl = rig.body_length
     for p, (s, d) in zip(mesh.positions, sp):
@@ -94,12 +94,126 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01):
             _hat(w, spine, s, 1.0 - wf)
         else:
             _hat(w, spine, s, 1.0)
+        raw.append(w)
+
+    # Pass 3: smooth along the surface where weights change abruptly (fin
+    # roots, tail fin), so neighbouring vertices never flip between bones.
+    raw, smoothed = _smooth(raw, mesh, bl, smooth_radius_bl)
+    out_j, out_w = [], []
+    for w in raw:
         js, ws = _top(w, max_influences, min_weight)
         out_j.append(js)
         out_w.append(ws)
-    notes = ["preview skinning (distance based, not Blender bone heat)"]
+    notes = ["preview skinning (distance based, not Blender bone heat)",
+             f"weights smoothed along the surface at {smoothed} vertices"]
     notes += [f"{c}: {k} vertices" for c, k in sorted(fin_counts.items())]
     return Weights(out_j, out_w, notes)
+
+
+def weld(positions, body_length):
+    """Map vertices at the same position (UV or normal seams) to one id."""
+    q = 1e-5 * (body_length or 1.0)
+    ids, seen = [], {}
+    for p in positions:
+        key = (round(p[0] / q), round(p[1] / q), round(p[2] / q))
+        ids.append(seen.setdefault(key, len(seen)))
+    return ids, len(seen)
+
+
+def edges(mesh, ids):
+    """Unique edges between welded vertex ids."""
+    out = set()
+    for tri in mesh.triangles:
+        a, b, c = (ids[i] for i in tri)
+        for x, y in ((a, b), (b, c), (c, a)):
+            if x != y:
+                out.add((x, y) if x < y else (y, x))
+    return out
+
+
+def _smooth(raw, mesh, bl, radius_bl):
+    """Diffuse weights over the mesh graph near abrupt changes.
+
+    Only vertices within reach of an edge whose weights differ by more than
+    0.25 move; the rest of the body keeps its tent weights. The number of
+    passes follows the mesh density so the blend spans about radius_bl.
+    """
+    if radius_bl <= 0 or not mesh.triangles:
+        return raw, 0
+    ids, n = weld(mesh.positions, bl)
+    pos = [None] * n
+    merged = [dict() for _ in range(n)]
+    count = [0] * n
+    for v, i in enumerate(ids):
+        pos[i] = mesh.positions[v]
+        count[i] += 1
+        for k, x in raw[v].items():
+            merged[i][k] = merged[i].get(k, 0.0) + x
+    for i in range(n):
+        if count[i] > 1:
+            merged[i] = {k: x / count[i] for k, x in merged[i].items()}
+    es = edges(mesh, ids)
+    nbr = [[] for _ in range(n)]
+    lengths = []
+    for a, b in es:
+        nbr[a].append(b)
+        nbr[b].append(a)
+        lengths.append(M.dist(pos[a], pos[b]))
+    lengths.sort()
+    e = lengths[len(lengths) // 2] or 1e-9
+    passes = int(min(60, max(2, math.ceil(2.0 * (radius_bl * bl / e) ** 2))))
+
+    def jump(a, b):
+        wa, wb = merged[a], merged[b]
+        return max(abs(wa.get(k, 0.0) - wb.get(k, 0.0)) for k in set(wa) | set(wb))
+
+    active = {x for a, b in es if jump(a, b) > 0.25 for x in (a, b)}
+    ring = set(active)
+    for _ in range(passes):             # grow by as many rings as passes
+        ring = {y for x in ring for y in nbr[x]} - active
+        active |= ring
+    active = sorted(active)
+    for _ in range(passes):
+        new = {}
+        for i in active:
+            ns = nbr[i]
+            if not ns:
+                continue
+            acc = {}
+            for j in ns:
+                for k, x in merged[j].items():
+                    acc[k] = acc.get(k, 0.0) + x
+            inv = 0.5 / len(ns)
+            w = {k: 0.5 * x for k, x in merged[i].items()}
+            for k, x in acc.items():
+                w[k] = w.get(k, 0.0) + x * inv
+            new[i] = w
+        for i, w in new.items():
+            merged[i] = w
+    return [merged[i] for i in ids], len(active)
+
+
+def gradient(mesh, weights, body_length):
+    """Steepest weight change along any edge, per body length, and where.
+    1/value is the shortest distance (in BL) over which a bone's influence
+    goes from 0 to 1."""
+    ids, _ = weld(mesh.positions, body_length)
+    first = {}
+    for v, i in enumerate(ids):
+        first.setdefault(i, v)
+    worst, where = 0.0, None
+    for a, b in edges(mesh, ids):
+        va, vb = first[a], first[b]
+        length = M.dist(mesh.positions[va], mesh.positions[vb]) / (body_length or 1.0)
+        if length <= 0:
+            continue
+        wa = dict(zip(weights.joints[va], weights.weights[va]))
+        wb = dict(zip(weights.joints[vb], weights.weights[vb]))
+        j = max(abs(wa.get(k, 0.0) - wb.get(k, 0.0)) for k in set(wa) | set(wb))
+        g = j / length
+        if g > worst:
+            worst, where = g, va
+    return worst, where
 
 
 def _fin_tip(rig, chain, idx, joints):
