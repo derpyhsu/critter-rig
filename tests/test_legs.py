@@ -426,6 +426,17 @@ class ReachAndCurlTest(unittest.TestCase):
         # upside down at the end: the folded feet point up
         self.assertGreater(ev.legs["leg_L1"][30]["tip"][2], 0.0)
 
+    def test_knees_through_the_floor_are_caught_and_knee_turn_fixes_them(self):
+        """On its back with the knees still on their rest side, the knees go
+        through the floor while the feet stay above it."""
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "presets", "legged", "death.json"), encoding="utf-8") as f:
+            death = json.load(f)
+        plain = dict(death, name="no_turn", tracks=[t for t in death["tracks"] if t["op"] != "knee_turn"])
+        _, by = _run("spider", [death, plain])
+        self.assertTrue(by["death"]["checks"]["ground_penetration"]["ok"])
+        self.assertFalse(by["no_turn"]["checks"]["ground_penetration"]["ok"])
+
     def test_tangled_legs_are_caught(self):
         a = self.rig.legs["leg_L1"]["tip"]
         b = self.rig.legs["leg_L2"]["tip"]

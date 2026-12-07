@@ -79,6 +79,16 @@ def plant(ev, rig):
                     target = _to_root(root, M.add(target_w, M.scale((lx, ly, lz), bl)))
                 target = M.lerp(target, carried, w) if w < 1.0 else carried
                 target_w = _to_world(root, target)
+            k, lean = (ev.knees[f] if f < len(ev.knees) else {}).get(chain, (0.0, 0.0))
+            if k > 0.0:
+                # Turn the knee from its rest side toward the belly, leaning
+                # out from the body (legs folded on a creature on its back).
+                out = 1.0 if leg["root"][0] >= 0 else -1.0
+                belly = M.normalize((lean * out, 0.0, -1.0))
+                belly = M.mat3_vec(M.mat3_mul(r_parent, M.mat3_transpose(rig.joints[p].rot)), belly)
+                turned = M.add(M.scale(pole, 1.0 - k), M.scale(belly, k))
+                if M.norm(turned) > 1e-6:
+                    pole = M.normalize(turned)
             s = ik.two_bone(head, l1, l2, target, pole)
             side = ik.knee_side(head, s.knee, s.tip) or pole
             upper, lower = LEG_SPLITS[len(idx)]
@@ -95,10 +105,17 @@ def plant(ev, rig):
             info[chain].append({
                 "target": target_w, "reached": s.reached, "miss": s.miss * _mean(root[2]) / bl,
                 "planted": offset[2] <= ON_GROUND and w <= 0.0 and lz <= ON_GROUND, "flip": M.dot(side, pole) < 0.0,
+                "knee_deg": _knee_angle(l1, l2, M.dist(head, s.tip)),
             })
     _measure_tips(ev, rig, info)
     ev.legs = info
     return ev
+
+
+def _knee_angle(l1, l2, d):
+    """Inside angle at the knee, degrees: 180 straight, 0 folded flat."""
+    c = (l1 * l1 + l2 * l2 - d * d) / (2.0 * l1 * l2)
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
 
 
 def _mean(s):
@@ -116,6 +133,8 @@ def _measure_tips(ev, rig, info):
             seg = M.dist(rig.joints[last].pos, leg["tip"])
             _, r, head = placed[last]
             tip = M.add(head, M.scale(M.mat3_column(r, 1), seg))
+            knee_i = _chain(rig, chain)[len(LEG_SPLITS[len(_chain(rig, chain))][0])]
+            info[chain][f]["knee"] = _to_world(root, placed[knee_i][2])
             info[chain][f]["tip"] = _to_world(root, tip)
 
 
@@ -146,6 +165,8 @@ def measure_exported(ev, rig, channels):
             seg = M.dist(joints[last].pos, leg["tip"])
             lin, head = world[last]
             ev.legs[chain][f]["tip"] = M.add(head, M.mat3_vec(lin, (0.0, seg, 0.0)))
+            idx = _chain(rig, chain)
+            ev.legs[chain][f]["knee"] = world[idx[len(LEG_SPLITS[len(idx)][0])]][1]
 
 
 # --- checks (spec-v0.2-legs §8) ------------------------------------------------
@@ -171,7 +192,9 @@ def foot_slip(ev, rig, th):
 def ground_penetration(ev, rig, th):
     bl = rig.body_length
     g = rig.ground_z
-    worst, where = _worst(ev, rig, lambda r: (g - r["tip"][2]) / bl)
+    # Knees too: a leg folded the wrong way round (a creature on its back)
+    # can push its knee through the floor while the foot stays above it.
+    worst, where = _worst(ev, rig, lambda r: (g - min(r["tip"][2], r.get("knee", r["tip"])[2])) / bl)
     limit = th["legs"]["ground_bl"]
     return {"ok": worst <= limit, "value": f"{max(worst, 0.0):.4f} / {limit} BL" + (f" ({where})" if worst > 1e-6 else "")}
 

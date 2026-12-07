@@ -530,6 +530,109 @@
             }
           },
           {
+            "title": "knee_turn",
+            "description": "Turn knees toward the belly side (legs folded on a creature lying on its back).",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "knee_turn"
+              },
+              "target": {
+                "enum": [
+                  "legs",
+                  "legs_L",
+                  "legs_R",
+                  "legs_front",
+                  "legs_back",
+                  "legs_fore",
+                  "legs_hind",
+                  "group_A",
+                  "group_B",
+                  "leg_L1",
+                  "leg_L2",
+                  "leg_L3",
+                  "leg_L4",
+                  "leg_L5",
+                  "leg_R1",
+                  "leg_R2",
+                  "leg_R3",
+                  "leg_R4",
+                  "leg_R5"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "legs"
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "0 knees on their rest side (up), 1 knees toward the belly.",
+                "default": 1.0
+              },
+              "outward": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How much the turned knees also lean out from the body. 0: straight to the belly (the legs a body is lying on).",
+                "default": 0.75
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
             "title": "leg_curl",
             "description": "Fold legs in under the body (death, fright, tucked for a drop). The folded legs ride with the body.",
             "type": "object",

@@ -14,6 +14,10 @@ from the rest foothold that moves with the body (the leg's parent bone), and a
 follow weight w in 0..1. w = 0 keeps the foot on its foothold in the world;
 w = 1 carries it with the body (a raised or folded leg). Offsets add up, the
 weight is the largest one given.
+
+"knee:<leg chain>" holds (turn, outward): how far (0..1) that leg's knee
+turns from its rest side (up) toward the belly, and how much it leans out
+from the body on the way (0..1). The entry with the largest turn wins. A creature lying on its back folds its legs that way.
 """
 
 import hashlib
@@ -26,16 +30,18 @@ from .ops.base import Context, Delta
 
 FOOT = "foot:"
 LIMB = "limb:"
+KNEE = "knee:"
 
 
 class Evaluation:
-    def __init__(self, clip, skeleton, frames, skipped, feet=None, limbs=None):
+    def __init__(self, clip, skeleton, frames, skipped, feet=None, limbs=None, knees=None):
         self.clip = clip              # normalized clip
         self.skeleton = skeleton
         self.frames = frames          # list over frame 0..N of {bone: Delta}
         self.skipped = skipped        # [(track index, op, target)] with no bones
         self.feet = feet or [dict() for _ in frames]   # per frame {leg chain: offset BL}
         self.limbs = limbs or [dict() for _ in frames]  # per frame {leg chain: (x, y, z, w)}
+        self.knees = knees or [dict() for _ in frames]  # per frame {leg chain: turn 0..1}
         self.legs = None              # set by legs.plant: per-leg results for the checks
 
     def bone_names(self):
@@ -63,6 +69,11 @@ class Evaluation:
                 h.update(b"limb:" + chain.encode())
                 for v in f[chain]:
                     h.update(struct.pack("<d", round(v, 9) + 0.0))
+        for f in self.knees:
+            for chain in sorted(f):
+                h.update(b"knee:" + chain.encode())
+                for v in f[chain]:
+                    h.update(struct.pack("<d", round(v, 9) + 0.0))
         return h.hexdigest()
 
 
@@ -74,6 +85,7 @@ def evaluate(clip, skeleton):
     frames = [dict() for _ in range(clip["frames"] + 1)]
     feet = [dict() for _ in range(clip["frames"] + 1)]
     limbs = [dict() for _ in range(clip["frames"] + 1)]
+    knees = [dict() for _ in range(clip["frames"] + 1)]
     skipped = []
     for ti, track in enumerate(clip["tracks"]):
         op = REGISTRY[track["op"]]
@@ -89,6 +101,11 @@ def evaluate(clip, skeleton):
                     old = feet[f].get(chain, (0.0, 0.0, 0.0))
                     feet[f][chain] = tuple(a + b for a, b in zip(old, d))
                     continue
+                if bone.startswith(KNEE):
+                    chain = bone[len(KNEE):]
+                    if d[0] > knees[f].get(chain, (0.0, 0.0))[0]:
+                        knees[f][chain] = (min(1.0, d[0]), d[1])
+                    continue
                 if bone.startswith(LIMB):
                     chain = bone[len(LIMB):]
                     ox, oy, oz, ow = limbs[f].get(chain, (0.0, 0.0, 0.0, 0.0))
@@ -98,4 +115,4 @@ def evaluate(clip, skeleton):
                 if acc is None:
                     acc = frames[f][bone] = Delta()
                 acc.add(d)
-    return Evaluation(clip, skeleton, frames, skipped, feet, limbs)
+    return Evaluation(clip, skeleton, frames, skipped, feet, limbs, knees)
