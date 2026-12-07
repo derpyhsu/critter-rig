@@ -77,6 +77,35 @@ def segment_frame(start, end, pole):
     return M.mat3_from_columns(x, y, z)
 
 
+def leg_frames(root, knee, tip, pole):
+    """World rotations (upper, lower) for a two-segment leg that share one
+    hinge: X = the knee's axis, normal to the plane of root, knee and tip; Y
+    along each segment; Z = X x Y (toward the knee side for the upper
+    segment). The rest pose and every IK pose use this, so a leg only ever
+    turns about its hinge and never twists along its length.
+
+    Taking Z from the pole per segment instead breaks down when a segment
+    points almost along the pole (a short thigh rising steeply to a high
+    knee): the projection is tiny and its sign flips, giving 180 degree
+    twists that wring the mesh."""
+    a, b = M.sub(knee, root), M.sub(tip, knee)
+    x = M.cross(b, a)
+    scale = M.norm(a) * M.norm(b)
+    if M.norm(x) <= 1e-6 * max(scale, EPS):          # straight leg: use the pole
+        x = M.cross(M.sub(tip, root), pole)
+        if M.norm(x) < EPS:
+            x = M.cross(M.sub(tip, root), (0.0, 0.0, 1.0))
+            if M.norm(x) < EPS:
+                x = (1.0, 0.0, 0.0)
+    x = M.normalize(x)
+    out = []
+    for seg in (a, b):
+        y = M.normalize(seg)
+        xx = M.normalize(M.sub(x, M.scale(y, M.dot(x, y))))
+        out.append(M.mat3_from_columns(xx, y, M.cross(xx, y)))
+    return out[0], out[1]
+
+
 def knee_side(root, knee, tip):
     """Unit direction the knee bulges out to, at right angles to root->tip.
     None for a straight leg."""

@@ -273,10 +273,12 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             f, _ = project(line, root)
             parent = spine_index[min(n_spine - 1, int(f * n_spine))]
             us, acc = [], 0.0
+            upper_rot, lower_rot = ik.leg_frames(root, knee, tip, side)
+            n_upper = len(LEG_SPLITS[leg_bones][0])
             for k in range(leg_bones):
                 us.append(acc / total)
                 acc += seg[k]
-                rot = ik.segment_frame(pts[k], pts[k + 1], side)
+                rot = upper_rot if k < n_upper else lower_rot
                 joints.append(Joint(f"{chain}_{k:02d}", parent, chain, us[-1], pts[k], rot))
                 parent = len(joints) - 1
             chains[chain] = us

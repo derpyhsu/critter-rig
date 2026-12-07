@@ -82,8 +82,8 @@ def plant(ev, rig):
             s = ik.two_bone(head, l1, l2, target, pole)
             side = ik.knee_side(head, s.knee, s.tip) or pole
             upper, lower = LEG_SPLITS[len(idx)]
-            frames = [ik.segment_frame(head, s.knee, side)] * len(upper) + \
-                     [ik.segment_frame(s.knee, s.tip, side)] * len(lower)
+            up_r, low_r = ik.leg_frames(head, s.knee, s.tip, side)
+            frames = [up_r] * len(upper) + [low_r] * len(lower)
             parent_w = r_parent
             for k, i in enumerate(idx):
                 local_r = M.mat3_mul(M.mat3_transpose(parent_w), frames[k])

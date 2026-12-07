@@ -5,6 +5,7 @@ L2: finding the body and legs on a mesh.
 L3: reach, leg_curl, free gait, leg_cross and the full legged preset set."""
 
 import json
+import math
 import os
 import random
 import tempfile
@@ -73,6 +74,41 @@ class TwoBoneIKTest(unittest.TestCase):
         self.assertLess(M.dist(y, (0.6, 0.8, 0.0)), 1e-12)
         self.assertLess(M.dist(z, (0.0, 0.0, 1.0)), 1e-12)
         self.assertLess(M.dist(M.cross(y, z), x), 1e-12)     # X = Y x Z, the hinge
+
+
+class LegFrameTest(unittest.TestCase):
+    """Rest and IK poses share one hinge per leg, so legs never twist."""
+
+    def test_frames_share_the_hinge_and_are_rotations(self):
+        rng = random.Random(3)
+        for _ in range(200):
+            root = tuple(rng.uniform(-1, 1) for _ in range(3))
+            knee = M.add(root, tuple(rng.uniform(-1, 1) for _ in range(3)))
+            tip = M.add(knee, tuple(rng.uniform(-1, 1) for _ in range(3)))
+            up, low = ik.leg_frames(root, knee, tip, (0.0, 0.0, 1.0))
+            for r in (up, low):
+                c = [M.mat3_column(r, i) for i in range(3)]
+                self.assertLess(abs(M.dot(M.cross(c[0], c[1]), c[2]) - 1.0), 1e-9)
+            self.assertLess(M.dist(M.mat3_column(up, 0), M.mat3_column(low, 0)), 1e-9)
+            self.assertLess(M.dist(M.mat3_column(up, 1), M.normalize(M.sub(knee, root))), 1e-9)
+
+    def test_steep_thigh_does_not_twist(self):
+        """A short thigh rising almost straight up to a high knee (the scanned
+        spider): the leg used to flip 180 degrees about its length."""
+        th, _, markers, _ = _built("spider")
+        pos = {k: v["pos"] for k, v in markers.items()}
+        for chain in ("leg_L1", "leg_R3"):
+            root, tip = pos[f"mk_{chain}_root"], pos[f"mk_{chain}_tip"]
+            pos[f"mk_{chain}_knee"] = M.add(root, (0.02 if chain[4] == "L" else -0.02, 0.0, 0.12))
+        rig = rigmod.build(pos, th, 1, None)
+        clip = _clip("w", [{"op": "gait", "cycles": 1}])
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        for f in range(len(ev.frames)):
+            for j in rig.joints:
+                if j.chain.startswith("leg_") and not j.name.endswith("_00"):
+                    q = M.euler_xyz_to_quat(*(math.radians(a) for a in ev.delta(f, j.name).rot))
+                    twist = abs(math.degrees(2.0 * math.atan2(q[2], q[0])))
+                    self.assertLess(min(twist, 360.0 - twist), 1.0, (j.name, f))
 
 
 def _built(kind, profile=None):
