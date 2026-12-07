@@ -1,11 +1,11 @@
 {
   "$schema": "../../schema/motion.schema.json",
   "name": "run",
-  "description": "Run forward in place: longer, faster steps with less time on the ground.",
+  "description": "Run forward in place: quick steps with half the time on the ground.",
   "fps": 30,
   "frames": 24,
   "loop": true,
   "tracks": [
-    {"op": "gait", "cycles": 2, "stride": 0.3, "lift": 0.08, "duty": 0.5, "bob": 0.015}
+    {"op": "gait", "cycles": 2, "stride": 0.25, "lift": 0.08, "duty": 0.5, "bob": 0.015}
   ]
 }
