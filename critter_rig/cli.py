@@ -13,7 +13,7 @@ import sys
 
 from . import pipeline
 from .core import clip as clipmod
-from .geometry import creatures
+from .geometry import cleanup, creatures
 from .io import glb_read
 
 OUT = os.path.join(pipeline.ROOT, "out")
@@ -97,7 +97,10 @@ def cmd_make(a):
 
 def cmd_analyze(a):
     mesh = glb_read.load_model(a.model, up=a.up)
+    mesh, dropped = cleanup.main_part(mesh)
     an = pipeline.analyze_model(mesh, a.body)
+    if dropped:
+        an.notes.insert(0, dropped)
     cj = an.creature_json(mesh.name)
     out = a.out or os.path.splitext(a.model)[0] + ".creature.json"
     with open(out, "w", encoding="utf-8") as f:

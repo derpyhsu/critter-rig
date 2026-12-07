@@ -110,6 +110,7 @@ def load_mesh(path):
     j = g.json
     scene = j.get("scenes", [{}])[j.get("scene", 0)] if j.get("scenes") else {"nodes": list(range(len(j.get("nodes", []))))}
     positions, triangles, uvs = [], [], []
+    tri_materials = []
     has_uv = True
     materials = set()
     stack = [(n, [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) for n in scene.get("nodes", [])]
@@ -137,6 +138,7 @@ def load_mesh(path):
                 idx = list(range(len(pos)))
             triangles.extend((base + idx[k], base + idx[k + 1], base + idx[k + 2])
                              for k in range(0, len(idx) - 2, 3))
+            tri_materials.extend([prim.get("material")] * (len(idx) // 3))
             if "material" in prim:
                 materials.add(prim["material"])
     if not positions:
@@ -147,8 +149,13 @@ def load_mesh(path):
     if len(materials) == 1:
         texture, color = _base_color(g, next(iter(materials)))
     name = path.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    return Mesh(positions, triangles, uvs if has_uv and uvs else None,
+    mesh = Mesh(positions, triangles, uvs if has_uv and uvs else None,
                 texture, color, name=name)
+    # Per-triangle materials, so a texture can be picked again once stray
+    # parts (with their own materials) are dropped: geometry/cleanup.py.
+    mesh.tri_materials = tri_materials
+    mesh.material_info = {mi: _base_color(g, mi) for mi in sorted(materials)}
+    return mesh
 
 
 def _base_color(g, mi):

@@ -30,6 +30,7 @@ from .skin import weld
 RES = 96                 # voxels along the longest side
 MIN_LEGS = 6
 LEG_MIN_FRACTION = 0.45  # a group shorter than this x the longest is not a leg
+MIDLINE_BL = 0.12        # a "leg" that never leaves this band around the midline is a horn or tail
 
 
 # --- voxels ----------------------------------------------------------------------
@@ -203,6 +204,8 @@ def _geodesic(sources, members, adj, pos):
 def _centerline(comp, dist, pos, n=24):
     """Leg centerline: mean position of vertices in n bins of distance from the root."""
     far = max(dist[v] for v in comp if v in dist)
+    if far <= 0.0:
+        return [], 0.0                  # all on the body's edge: no length to it
     bins = [[] for _ in range(n)]
     for v in comp:
         if v in dist:
@@ -265,6 +268,48 @@ def _split(t, depth, solid, grid, vkey, adj, pos):
     return core, body_cells, body_v, legs, shorts
 
 
+# --- body axis from the legs' mirror symmetry ------------------------------------------
+
+def _mirror_error(A, U, c, legs, size):
+    """How badly the legs fail to mirror across the plane through c that
+    contains A and the up axis: each leg's (root, tip) mirrored should land
+    on another leg's. Plus a penalty when the sides have unequal counts."""
+    x = M.normalize(M.cross(A, U))
+    ends = [(g["line"][0], g["line"][-1]) for g in legs]
+
+    def mirror(p):
+        d = M.dot(M.sub(p, c), x)
+        return M.sub(p, M.scale(x, 2.0 * d))
+
+    err = 0.0
+    for i, (r, t) in enumerate(ends):
+        mr, mt = mirror(r), mirror(t)
+        err += min(M.dist(mr, r2) + M.dist(mt, t2) for j, (r2, t2) in enumerate(ends) if j != i)
+    left = sum(1 for r, _ in ends if M.dot(M.sub(r, c), x) > 0)
+    return err / (len(ends) * size) + 0.2 * abs(2 * left - len(ends)) / len(ends)
+
+
+def _symmetry_axis(A, U, c, legs, size, step_deg=3):
+    """The head-tail axis of a legged body is its plane of mirror symmetry,
+    not always its longest direction: a crab is wider than it is long.
+    Keep the long axis A unless another direction across the up axis is
+    clearly more symmetric. Returns (axis, note or None)."""
+    base = _mirror_error(A, U, c, legs, size)
+    side = M.normalize(M.cross(A, U))
+    best, best_axis = base, A
+    for k in range(1, 180 // step_deg):
+        a = math.radians(k * step_deg)
+        cand = M.normalize(M.add(M.scale(A, math.cos(a)), M.scale(side, math.sin(a))))
+        e = _mirror_error(cand, U, c, legs, size)
+        if e < best - 1e-12:
+            best, best_axis = e, cand
+    if best < 0.7 * base:
+        turn = math.degrees(math.acos(max(-1.0, min(1.0, abs(M.dot(best_axis, A))))))
+        return best_axis, (f"body axis turned {turn:.0f} degrees from the longest direction "
+                           f"to where the legs mirror best (a body wider than long, like a crab?)")
+    return A, None
+
+
 # --- main ----------------------------------------------------------------------------
 
 def analyze(mesh, up=(0.0, 0.0, 1.0)):
@@ -294,7 +339,14 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     t = max(3, int(round(0.4 * dmax)))
     split = _split(t, depth, solid, grid, vkey, adj, pos)
     if split is None:
-        return None
+        # A flat body (a huntsman spider) is only a few cells deep, so the
+        # first threshold can leave no core at all or join the legs up:
+        # try deeper ones and keep the one that finds the most legs.
+        tries = [(tt, _split(tt, depth, solid, grid, vkey, adj, pos)) for tt in range(t + 1, dmax)]
+        tries = [(tt, sp) for tt, sp in tries if sp is not None]
+        if not tries:
+            return None
+        t, split = max(tries, key=lambda x: (len(x[1][3]), -x[0]))
     leg_depth = max((depth.get(vkey[v], 0) for g in split[3] for v in g["v"]), default=0)
     t2 = min(dmax - 1, max(t, leg_depth + 2))
     if t2 > t:
@@ -313,6 +365,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     e2 = M.cross(U, e1)
     (a1, a2), l1, l2 = _principal_2d([(M.dot(M.sub(p, c), e1), M.dot(M.sub(p, c), e2)) for p in bp])
     A = M.normalize(M.add(M.scale(e1, a1), M.scale(e2, a2)))
+    A, sym_note = _symmetry_axis(A, U, c, legs, size)
+    if sym_note:
+        notes.append(sym_note)
     # Head. Short appendages (pedipalps, chelicerae, antennae) sit at the head:
     # when there are a few and they are all near one end, that end is the head.
     # Otherwise the legs vote: they grow from the front body part. Orient A to
@@ -394,15 +449,22 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
         return (max(xs) + skin_w) if xs else 0.0
 
     # Legs: side by the root's x, numbered front (most -y) to back.
-    placed = []
+    # Something long that grows from the midline and stays on it is a horn,
+    # a tail or a stinger, not a leg: legs leave the body sideways.
+    placed, midline = [], 0
     for g in legs:
         line = [to(p) for p in g["line"]]
+        if len(legs) - midline > MIN_LEGS and max(abs(q[0]) for q in line) < MIDLINE_BL * bl:
+            midline += 1
+            continue
         exit_, tip = line[0], line[-1]
         mid = line[int(0.15 * len(line)):max(int(0.15 * len(line)) + 1, int(0.8 * len(line)))]
         knee = max(mid, key=lambda p: p[2])
         root = _attach(exit_, body_c, skin_w, half_width)
         placed.append({"root": root, "knee": knee, "tip": tip,
                        "side": "L" if root[0] > 0 else "R", "line": line})
+    if midline:
+        notes.append(f"{midline} long part(s) on the midline skipped (a horn, tail or stinger?)")
     sides = {s: sorted([p for p in placed if p["side"] == s], key=lambda p: p["root"][1]) for s in "LR"}
     n_l, n_r = len(sides["L"]), len(sides["R"])
     base = 0.9 if n_l == n_r else 0.5
@@ -430,9 +492,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     mk["mk_ground"] = {"pos": (0.0, 0.0, ground), "confidence": up_conf, "confirmed": False}
     if max(n_l, n_r) > 5:
         notes.append(f"{max(n_l, n_r)} legs on one side: more than the template's 5 pairs")
-    notes.insert(0, f"legged: {len(legs)} legs found ({n_l} left, {n_r} right)"
+    notes.insert(0, f"legged: {len(placed)} legs found ({n_l} left, {n_r} right)"
                     + (f", {short} short appendages skipped (pedipalps, spinnerets...)" if short else ""))
     an.markers = mk
     an.debug = {"voxel": grid.h, "depth_max": dmax, "core_depth": t,
-                "body_vertices": len(body_v), "legs": len(legs), "short": short}
+                "body_vertices": len(body_v), "legs": len(placed), "short": short}
     return an

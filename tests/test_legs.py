@@ -492,6 +492,32 @@ class LegDetectionTest(unittest.TestCase):
         for part, e in self.errors(an, truth, 3.0).items():
             self.assertLess(e, TOL[part], (part, e))
 
+    def test_stray_parts_are_dropped(self):
+        """Scans ship with a colour card or scale bar beside the animal."""
+        from critter_rig.geometry import cleanup
+        from critter_rig.geometry.mesh import Mesh
+        mesh, _ = creatures.make("spider")
+        bld = creatures._Builder()
+        creatures._tube(bld, [(1.6, 0.0, -0.2), (1.6, 0.3, -0.2)], [0.1, 0.1])
+        n = len(mesh.positions)
+        both = Mesh(mesh.positions + bld.positions,
+                    mesh.triangles + [tuple(i + n for i in t) for t in bld.triangles])
+        kept, note = cleanup.main_part(both)
+        self.assertEqual(len(kept.triangles), len(mesh.triangles))
+        self.assertIn("dropped 1", note)
+        same, none = cleanup.main_part(mesh)          # nothing to drop: untouched
+        self.assertIs(same, mesh)
+        self.assertIsNone(none)
+
+    def test_body_wider_than_long_keeps_its_head(self):
+        """A crab is wider than long: the head-tail axis is where the legs
+        mirror, not the longest direction of the body."""
+        mesh, _ = creatures.make("spider")
+        an = analyze_legs.analyze(mesh.transformed(((1.0, 0, 0), (0, 0.3, 0), (0, 0, 1.0))))
+        self.assertIsNotNone(an)
+        self.assertGreater(abs(an.frame["y"][1]), 0.99)
+        self.assertEqual(sum(1 for k in an.markers if k.endswith("_root")), 8)
+
     def test_single_spine_creatures_are_not_legged(self):
         for kind in ("fish", "fish_nodorsal", "eel", "snake", "worm"):
             mesh, _ = creatures.make(kind)

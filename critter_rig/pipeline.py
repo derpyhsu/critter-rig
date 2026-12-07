@@ -19,6 +19,7 @@ from .core import mathutil as M
 from .core.evaluate import evaluate
 from .geometry import analyze as analyzemod
 from .geometry import analyze_legs
+from .geometry import cleanup
 from .geometry import creatures
 from .geometry import rig as rigmod
 from .geometry import skin as skinmod
@@ -105,6 +106,9 @@ def prepare(model=None, kind=None, creature=None, use_truth=False, up="z", body=
         name = kind
     else:
         mesh = glb_read.load_model(model, up=up)
+        mesh, note = cleanup.main_part(mesh)
+        if note:
+            notes.append(note)
         truth = None
         name = mesh.name
     if creature:
