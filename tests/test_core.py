@@ -74,7 +74,7 @@ class CurveTest(unittest.TestCase):
 
 class ValidatorTest(unittest.TestCase):
     def test_presets_are_valid(self):
-        self.assertEqual(len(PRESETS), 10)   # 8 for fish-like creatures, 2 legged (walk, idle)
+        self.assertEqual(len(PRESETS), 17)   # 8 for fish-like creatures, 9 legged
         for p in PRESETS:
             self.assertEqual(clipmod.validate(load(p)), [], p)
 
@@ -116,7 +116,7 @@ class ValidatorTest(unittest.TestCase):
 
 class RetimeTest(unittest.TestCase):
     def test_slower_clip_stays_valid_and_keeps_shape(self):
-        for p in PRESETS + sorted(glob.glob(os.path.join(ROOT, "examples", "clips", "*.json"))):
+        for p in PRESETS + sorted(glob.glob(os.path.join(ROOT, "examples", "*", "*.json"))):
             c = load(p)
             for f in (0.5, 1.5, 2.0):
                 r = clipmod.retime(c, f)
@@ -165,6 +165,8 @@ class OpsTest(unittest.TestCase):
             # valid; tests/test_legs.py checks the feet close their loop.
             "gait": {"op": "gait", "cycles": 2},
             "body_bob": {"op": "body_bob", "height": 0.03, "sway_deg": 3, "pitch_deg": 2, "cycles": 2},
+            "reach": {"op": "reach", "offset": [0.05, -0.1, 0.15], "return": True},
+            "leg_curl": {"op": "leg_curl", "amount": 0.8, "return": True},
         }
         self.assertEqual(set(tracks), set(REGISTRY), "add a loop case for every new op")
         for name, t in tracks.items():

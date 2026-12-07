@@ -1,10 +1,17 @@
 """gait: walking for legged creatures (spec-v0.2-legs §7.2).
 
 Each leg runs the same step cycle, shifted by its phase. In the stance part of
-the cycle the foot is on the ground and slides back under the body (the clip
-stays in place, like a treadmill); in the swing part it lifts and arcs forward
-to its next foothold. The op only says where each foot should be; legs.plant
-solves the leg bones with IK.
+the cycle the foot is on the ground and slides back under the body; in the
+swing part it lifts and arcs forward to its next foothold. The op only says
+where each foot should be; legs.plant solves the leg bones with IK.
+
+root_policy in_place (default): the body stays at the origin, like a
+treadmill; the engine moves the object at travel_speed(). root_policy free:
+the root really travels (or turns) and feet on the ground stay put in the
+world.
+
+A foot slides `stride` under the body during the stance part of the cycle,
+so the body travels stride / duty per cycle; a turn turns turn_deg per cycle.
 """
 
 import math
@@ -26,7 +33,8 @@ PARAMS = [
             doc="alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. "
                 "metachronal: a wave of steps from the back leg to the front, sides half a cycle apart."),
     P.Param("direction", "enum", default="forward", values=DIRECTIONS,
-            doc="Which way the body travels (the engine moves the object; the clip stays in place)."),
+            doc="Which way the body travels. in_place clips: the engine moves the object "
+                "(speed in the report); free clips: the root moves."),
     P.Param("stride", "number", default=0.25, minimum=0, maximum=2,
             doc="Step length in BL: how far a foot slides under the body per cycle."),
     P.Param("turn_deg", "number", default=30, minimum=0, maximum=180,
@@ -95,9 +103,22 @@ def step(x, duty):
     return -0.5 + 0.5 * (1.0 - math.cos(math.pi * s)), math.sin(math.pi * s)
 
 
+def travel_speed(p, fps, frames):
+    """How fast the body moves for this gait track: (BL per second, degrees
+    per second). For in_place clips the engine should move or turn the object
+    at this speed so planted feet do not appear to slide."""
+    seconds = frames / fps
+    per_cycle = p["cycles"] / seconds
+    d = p.get("direction", "forward")
+    if d in _MOVE:
+        return p.get("stride", 0.25) / p.get("duty", 0.65) * per_cycle, 0.0
+    sign = 1.0 if d == "turn_left" else -1.0
+    return 0.0, sign * p.get("turn_deg", 30) * per_cycle
+
+
 @register_op("gait", PARAMS, "periodic",
              "Walk, run or turn on legs: feet plant, slide back under the body and step forward. "
-             "Feet are placed with IK. The clip stays in place.")
+             "Feet are placed with IK. in_place clips stay at the origin; free clips travel.")
 def evaluate(ctx, p, frame):
     legs = ctx.skeleton.leg_chains(p["target"]) or []
     if not legs:
@@ -105,29 +126,45 @@ def evaluate(ctx, p, frame):
     every = ctx.skeleton.leg_chains("legs")
     n_pairs = max(int(c[5:]) for c in every)
     t = frame / ctx.frames
+    free = ctx.root_policy == "free"
+    d = p["direction"]
+    progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
     out = {}
     for chain in legs:
         x = p["cycles"] * t + phase_of(chain, p["pattern"], n_pairs)
         along, h = step(x, p["duty"])
         up = (0.0, 0.0, p["lift"] * h)
-        d = p["direction"]
         if d in _MOVE:
             shift = step_center(ctx.skeleton, chain, _MOVE[d], p["stride"])
-            move = M.scale(_MOVE[d], along * p["stride"] + shift)
+            slide = along * p["stride"] + shift
+            if free:
+                slide += progress * p["stride"] / p["duty"]
+            move = M.scale(_MOVE[d], slide)
         else:
             foot = ctx.skeleton.feet.get(chain)
             if foot is None:
                 continue
             sign = 1.0 if d == "turn_left" else -1.0
-            a = sign * math.radians(p["turn_deg"]) * along
+            a = sign * math.radians(p["turn_deg"]) * p["duty"] * along
+            if free:
+                a += sign * math.radians(p["turn_deg"]) * progress
             moved = M.mat3_vec(M.rot_z(a), (foot[0], foot[1], 0.0))
             move = (moved[0] - foot[0], moved[1] - foot[1], 0.0)
         out["foot:" + chain] = M.add(move, up)
+    root = None
+    if free:
+        root = Delta()
+        if d in _MOVE:
+            for i in range(3):
+                root.loc[i] = _MOVE[d][i] * progress * p["stride"] / p["duty"]
+        else:
+            root.rot[2] = (1.0 if d == "turn_left" else -1.0) * p["turn_deg"] * progress
+        out["root"] = root
     if p["bob"] > 0:
         # Lowest when a group has just taken the weight: twice per cycle for
         # the two-group tetrapod gait, n_pairs times for metachronal.
         k = 2 if p["pattern"] == "alternating_tetrapod" else n_pairs
-        r = Delta()
+        r = root or Delta()
         r.loc[2] = -p["bob"] * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
         out["root"] = r
     return out

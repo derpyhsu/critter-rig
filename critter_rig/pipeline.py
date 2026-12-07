@@ -178,7 +178,7 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
         infos.append({"name": ev.clip["name"], "frames": ev.clip["frames"], "fps": ev.clip["fps"],
                       "loop": ev.clip["loop"], "digest": ev.digest(),
                       "skipped": [f"{op} -> {t}" for _, op, t in ev.skipped], "checks": res,
-                      "keys": kept})
+                      "keys": kept, **({"travel": legs.travel(ev)} if rig.legs and legs.travel(ev) else {})})
         out_clips.append((ev.clip["name"], reduced, full))
     out_clips = _pad_channels(out_clips, rig)
     rig_checks = {"bone_count": checks.bone_count(rig, th),

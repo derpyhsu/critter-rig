@@ -430,7 +430,7 @@
           },
           {
             "title": "gait",
-            "description": "Walk, run or turn on legs: feet plant, slide back under the body and step forward. Feet are placed with IK. The clip stays in place.",
+            "description": "Walk, run or turn on legs: feet plant, slide back under the body and step forward. Feet are placed with IK. in_place clips stay at the origin; free clips travel.",
             "type": "object",
             "additionalProperties": false,
             "required": [
@@ -448,6 +448,8 @@
                   "legs_R",
                   "legs_front",
                   "legs_back",
+                  "legs_fore",
+                  "legs_hind",
                   "group_A",
                   "group_B",
                   "leg_L1",
@@ -487,7 +489,7 @@
                   "turn_left",
                   "turn_right"
                 ],
-                "description": "Which way the body travels (the engine moves the object; the clip stays in place).",
+                "description": "Which way the body travels. in_place clips: the engine moves the object (speed in the report); free clips: the root moves.",
                 "default": "forward"
               },
               "stride": {
@@ -524,6 +526,210 @@
                 "maximum": 0.2,
                 "description": "Body dips this much (BL) as each group of feet takes the weight.",
                 "default": 0.01
+              }
+            }
+          },
+          {
+            "title": "leg_curl",
+            "description": "Fold legs in under the body (death, fright, tucked for a drop). The folded legs ride with the body.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "leg_curl"
+              },
+              "target": {
+                "enum": [
+                  "legs",
+                  "legs_L",
+                  "legs_R",
+                  "legs_front",
+                  "legs_back",
+                  "legs_fore",
+                  "legs_hind",
+                  "group_A",
+                  "group_B",
+                  "leg_L1",
+                  "leg_L2",
+                  "leg_L3",
+                  "leg_L4",
+                  "leg_L5",
+                  "leg_R1",
+                  "leg_R2",
+                  "leg_R3",
+                  "leg_R4",
+                  "leg_R5"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "legs"
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "0 rest, 1 fully tucked.",
+                "default": 1.0
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "reach",
+            "description": "Move feet to an offset (lift, wave, strike, shift a foot). IK bends the knees; other legs stay planted.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "offset"
+            ],
+            "properties": {
+              "op": {
+                "const": "reach"
+              },
+              "target": {
+                "enum": [
+                  "legs",
+                  "legs_L",
+                  "legs_R",
+                  "legs_front",
+                  "legs_back",
+                  "legs_fore",
+                  "legs_hind",
+                  "group_A",
+                  "group_B",
+                  "leg_L1",
+                  "leg_L2",
+                  "leg_L3",
+                  "leg_L4",
+                  "leg_L5",
+                  "leg_R1",
+                  "leg_R2",
+                  "leg_R3",
+                  "leg_R4",
+                  "leg_R5"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "legs_front"
+              },
+              "offset": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -2,
+                  "maximum": 2
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Where the foot goes, [x, y, z] BL from its rest foothold, creature space (head -Y, up +Z, left +X). x is mirrored for right legs, so [0.1, 0, 0] moves every foot outward."
+              },
+              "follow": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "1: the moved foot rides with the body. 0: it stays put in the world (a foot stepping to a new spot on the ground).",
+                "default": 1.0
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
               }
             }
           },

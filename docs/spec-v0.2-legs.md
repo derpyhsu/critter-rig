@@ -1,8 +1,9 @@
 # critter-rig v0.2 — 多腳生物（蜘蛛）規格
 
 > 狀態：規格已定案（2026-12-07）：腿 3 節、`mobile` 上限 27 根、預設 `in_place`、螯與觸肢先併入頭胸部。
-> 進度：**L0、L1、L2 完成**。L0：IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`。L1：`gait`、`body_bob`、腳踩住規則（`critter_rig/legs.py`）、`presets/legged/` 的 `walk` 與 `idle`、`foot_slip`／`ground_penetration`／`leg_reach`／`knee_flip` 檢查（量的是精簡關鍵影格後、實際寫進檔案的動畫）。L2：`geometry/analyze_legs.py` 從模型找出身體與腿（體素深度分出身體、腿用網格連線分群、短附肢判斷頭端、兩段式門檻依腿的粗細調整），`--body auto|fish|legged`；真實模型 CC0 Fishing Spider（*Dolomedes orion*）減面到 1.5 萬頂點後全部檢查通過。測試在 `tests/test_legs.py`。
-> 尚未做：`reach`、`leg_curl`、`leg_cross` 檢查、`root_policy: free` 的步態、其餘預設動作、agent skill 更新、Cocos 驗證（L3）。
+> 進度：**L0–L3 完成（Cocos 驗證延後）**。L0：IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`。L1：`gait`、`body_bob`、腳踩住規則（`critter_rig/legs.py`）、`presets/legged/` 的 `walk` 與 `idle`、`foot_slip`／`ground_penetration`／`leg_reach`／`knee_flip` 檢查（量的是精簡關鍵影格後、實際寫進檔案的動畫）。L2：`geometry/analyze_legs.py` 從模型找出身體與腿（體素深度分出身體、腿用網格連線分群、短附肢判斷頭端、兩段式門檻依腿的粗細調整），`--body auto|fish|legged`；真實模型 CC0 Fishing Spider（*Dolomedes orion*）減面到 1.5 萬頂點後全部檢查通過。測試在 `tests/test_legs.py`。
+> L3：`reach`、`leg_curl`、「跟著身體走」的腳（§7.3 的 `limb:`）、`leg_cross` 檢查、`root_policy: free` 的步態、報表的 `travel` 移動速度、`presets/legged/` 補齊 9 段（idle、walk、run、turn_left、turn_right、hit、death、spawn、attack），四種測試生物 × 三種 profile 全部通過；agent skill 已更新。
+> 尚未做：Cocos 匯入驗證（使用者決定延後）。
 > 與 v0.1 的關係：沿用 `SPEC.md` 的生物空間、BL 單位、影格語意、組合規則、op 外掛介面、檢查與匯出流程；本文件只寫新增與不同的部分。
 
 ## 1. 一句話
@@ -120,6 +121,7 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 | `legs_L`、`legs_R` | 一側的腿 |
 | `leg_L1` … `leg_R4` | 單一條腿 |
 | `legs_front`、`legs_back` | 最前一對、最後一對 |
+| `legs_fore`、`legs_hind` | 前半、後半的腿（8 腳蜘蛛：前兩對、後兩對） |
 | `group_A`、`group_B` | 交替四腳步態的兩組（A ＝ L1、R2、L3、R4） |
 
 腿數不同的生物（6 腳、10 腳）找不到某條腿時，那個 track 對那條腿略過並在報表註記，規則同 v0.1 的鰭。
@@ -129,16 +131,16 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 | op | 作用 | 主要參數 |
 |---|---|---|
 | `gait` | 步態：替每條腿算出每一格的落點與抬腳軌跡，再用 IK 解成關節角度 | `pattern`（`alternating_tetrapod` 預設、`metachronal` 由後往前一條一條、`custom` 自訂每條腿相位）、`cycles`、`stride`（步幅，BL）、`lift`（抬腳高度，BL）、`duty`（支撐比）、`direction`（`forward`／`back`／`left`／`right`／`turn_left`／`turn_right`）、`turn_deg`（轉向時每個週期轉幾度） |
-| `reach` | 讓指定的腿把腳尖移到一個偏移位置（舉腿、示威、揮手、攻擊） | `target`（腿）、`offset`（`[x, y, z]`，BL，生物空間）、`curve`、`return`、`return_at` |
-| `leg_curl` | 腿往身體下方收起（蜘蛛死掉的經典姿勢、受驚縮腳） | `target`、`amount`（0–1）、`curve`、`return` |
+| `reach` | 讓指定的腿把腳尖移到一個偏移位置（舉腿、示威、揮手、攻擊、挪一隻腳） | `target`（腿）、`offset`（`[x, y, z]`，BL，生物空間；x 對右腳自動鏡像，正值＝往外）、`follow`（1 ＝腳跟著身體走，0 ＝留在世界中的位置）、`curve`、`return`、`return_at` |
+| `leg_curl` | 腿收起：腳尖拉近身體側邊、膝蓋抬高（蜘蛛死掉的姿勢、受驚縮腳、空降時收腳）。腳尖繞著腿根轉、只會越來越近，不會穿過「腿能折到的最短距離」；站著時收起的腳不會碰到地 | `target`、`amount`（0–1）、`curve`、`return` |
 | `body_bob` | 走路時身體的上下起伏與左右晃動，週期跟著 `gait` | `height`（BL）、`sway_deg`、`cycles` |
 
 `gait` 的落點規則：
 
 - 支撐期間，腳尖在**地面上**的位置固定，不受身體動作影響（§7.3）。
 - 擺動期間，腳尖從上一個落點沿弧線移到下一個落點，最高點 ＝ `lift`。
-- `root_policy: in_place`（預設）：身體留在原點，支撐期的腳以等速往後滑，就像走在跑步機上；引擎負責移動物件，移動速度 ＝ `stride × cycles ÷ 片長`，寫進報表讓引擎對齊，避免看起來在滑步。
-- `root_policy: free`：`root` 真的往前走，支撐期的腳在世界中完全不動。
+- `root_policy: in_place`（預設）：身體留在原點，支撐期的腳以等速往後滑，就像走在跑步機上；引擎負責移動物件。`stride` 是支撐期腳滑過的距離，所以身體每個週期前進 `stride ÷ duty`，移動速度 ＝ `stride ÷ duty × cycles ÷ 片長（秒）`；轉向時每個週期轉 `turn_deg`。兩者寫進報表的 `travel`（`bl_per_s`、`deg_per_s`），讓引擎對齊，避免看起來在滑步。
+- `root_policy: free`：`root` 真的往前走（或轉向），支撐期的腳在世界中完全不動。迴圈接縫檢查不看 `root`（由引擎接續 root motion）。
 
 ### 7.3 「腳踩住」的組合規則
 
@@ -147,7 +149,8 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 1. 依 v0.1 §8.4 的規則，先算出 `root` 與身體鏈的姿勢（`translate`、`rotate`、`body_bob`、`shake`…）。
 2. 再決定每條腿腳尖要到哪：
    - 在 `gait` 支撐期，或沒有任何 op 在動這條腿 → 腳尖留在落點（**踩住**）。
-   - 在擺動期、`reach`、`leg_curl` 期間 → 依 op 算出的位置。
+   - 在擺動期 → 依 `gait` 算出的位置（世界座標）。
+   - `reach`、`leg_curl` 期間 → op 給出「相對腿根所在身體骨」的偏移與跟隨權重 `w`（`limb:`）：`w = 1` 時腳尖跟著身體一起動（舉起的腳隨身體前撲、收起的腳隨身體翻面），`w = 0` 時留在世界中，中間線性混合。
 3. 對每條腿做 **2 骨 IK 解析解**（3 節腿時，腳掌節依膝蓋到腳尖的方向保持固定比例），pole 用 §4.2 的膝蓋方向。
 4. 把解出來的關節角度當作那幾根腿骨的增量，進入一般的匯出流程（關鍵影格精簡、glTF 通道）。
 
@@ -161,7 +164,7 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 | `ground_penetration` | 任何一格腳尖低於地面 | 0.002 BL |
 | `leg_reach` | IK 目標超出腿長，被迫拉直 | 不允許；報出哪條腿、哪幾格 |
 | `knee_flip` | 膝蓋方向與 pole 的夾角超過 90° | 不允許 |
-| `leg_cross` | 相鄰兩條腿的腳尖距離過近（腿打結） | 0.02 BL |
+| `leg_cross` | 同一側相鄰兩條腿的腳尖距離過近（腿打結） | 0.02 BL |
 | 迴圈接縫 | 同 v0.1，另外檢查每條腿的落點序列在接縫處連續 | 同 v0.1 |
 
 關鍵影格精簡：腳踩住時，任何骨頭（包括身體）的小角度誤差都會乘上到腳尖的距離。L1 實測 v0.1 的容差（`mobile` 0.25°、`mobile_low` 0.003 BL）會讓腳穿地 0.003–0.004 BL，所以多腳生物一律收緊到 0.05° 與 0.0005 BL（`thresholds.json` 的 `legs.key_tolerance_*`），關鍵影格約多 40%。`foot_slip` 與 `ground_penetration` 量的是精簡後的動畫。
@@ -173,7 +176,9 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 
 ## 10. 預設動作組（多腳）
 
-`idle`（身體微微起伏、偶爾換一隻腳的位置）、`walk`、`run`、`turn_left`、`turn_right`、`hit`、`death`（翻倒、腿收起）、`spawn`、`attack`（前兩對腿舉起、身體往前撲）。
+`idle`（身體微微起伏、偶爾換一隻腳的位置）、`walk`、`run`、`turn_left`、`turn_right`、`hit`、`death`（腿收起、身體跳起翻面）、`spawn`（收著腳從上方落下、著地後展開）、`attack`（身體抬頭、前兩對腿舉起、往前撲）。
+
+`death` 翻面時身體要先往上跳：收起的腳尖還在身體兩側，翻到 90° 時會往下掃，身體不夠高就會穿地（`ground_penetration` 會抓到）。收起的腳因此多半朝前、朝後擺，身體寬度方向較窄，跳的高度 0.3 BL 就夠四種測試生物使用。翻面後身體停在原本的高度，不會貼地（每種生物的背部厚度不同，預設不猜）。
 
 ## 11. 里程碑
 

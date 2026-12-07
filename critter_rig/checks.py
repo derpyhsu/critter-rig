@@ -12,7 +12,10 @@ def _q(d):
 def loop_seam(ev, th):
     worst_rot, worst_loc = 0.0, 0.0
     first, last = 0, len(ev.frames) - 1
+    free = ev.clip.get("root_policy") == "free"
     for name in ev.bone_names():
+        if free and name == "root":
+            continue          # a free root travels: the engine carries it over (root motion)
         a, b = ev.delta(first, name), ev.delta(last, name)
         worst_rot = max(worst_rot, math.degrees(M.quat_angle_between(_q(a), _q(b))))
         worst_loc = max(worst_loc, M.dist(tuple(a.loc), tuple(b.loc)),

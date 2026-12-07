@@ -1,0 +1,14 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "spawn",
+  "description": "Appears: drops in with legs tucked, lands, unfolds onto its feet.",
+  "fps": 30,
+  "frames": 24,
+  "tracks": [
+    { "op": "translate", "dir": "up", "amount": 0.5, "curve": "linear", "at": [0, 1],
+      "return": true, "return_at": [1, 10], "return_curve": "ease_in" },
+    { "op": "leg_curl", "amount": 0.8, "curve": "linear", "at": [0, 1],
+      "return": true, "return_at": [8, 20], "return_curve": "ease_in_out" },
+    { "op": "body_bob", "height": 0.03, "cycles": 1, "at": [10, 24], "envelope": { "in": 0, "out": 10 } }
+  ]
+}

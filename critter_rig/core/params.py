@@ -8,7 +8,8 @@ from . import curves
 
 TARGETS = ("root", "spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins")
 CHAIN_TARGETS = ("spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins")
-LEG_GROUPS = ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "group_A", "group_B")
+LEG_GROUPS = ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "legs_fore", "legs_hind",
+              "group_A", "group_B")
 LEG_TARGETS = LEG_GROUPS + tuple(f"leg_{s}{k}" for s in "LR" for k in range(1, 6))
 AXES = ("yaw", "pitch", "roll")
 DIRS = ("forward", "back", "up", "down", "left", "right")
@@ -18,7 +19,7 @@ CURVE_NAMES = tuple(curves.CURVES)
 
 class Param:
     """kind: number | integer | boolean | enum | frame_range | u_range |
-    factor | amp_profile | envelope | axes"""
+    factor | vec3 | amp_profile | envelope | axes"""
 
     def __init__(self, name, kind, default=None, required=False, doc="",
                  minimum=None, maximum=None, exclusive_minimum=None, values=None):
@@ -77,6 +78,14 @@ class Param:
                         for v in value)):
                 return []
             return [f"{path}: must be a number > 0 or [x, y, z] of numbers > 0"]
+        if k == "vec3":
+            if (not isinstance(value, list) or len(value) != 3 or
+                    not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)):
+                return [f"{path}: must be [x, y, z] numbers"]
+            lo, hi = self.minimum, self.maximum
+            if any((lo is not None and v < lo) or (hi is not None and v > hi) for v in value):
+                return [f"{path}: each value must be within {lo}..{hi}"]
+            return []
         if k == "amp_profile":
             return _check_profile(value, path)
         if k == "envelope":
@@ -122,6 +131,13 @@ class Param:
             s["oneOf"] = [{"type": "number", "exclusiveMinimum": 0},
                           {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0},
                            "minItems": 3, "maxItems": 3}]
+        elif k == "vec3":
+            item = {"type": "number"}
+            if self.minimum is not None:
+                item["minimum"] = self.minimum
+            if self.maximum is not None:
+                item["maximum"] = self.maximum
+            s.update({"type": "array", "items": item, "minItems": 3, "maxItems": 3})
         elif k == "amp_profile":
             s["$ref"] = "#/$defs/amp_profile"
         elif k == "envelope":

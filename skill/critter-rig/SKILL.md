@@ -1,6 +1,6 @@
 ---
 name: critter-rig
-description: Rig and animate a non-humanoid creature (fish, eel, snake, worm) from a model, and turn a plain-language motion request into a clip JSON. Use when the user gives a creature model, asks for a new animation ("被打到往後縮", "游快一點"), or asks to change an existing clip (slower, bigger, fewer bones).
+description: Rig and animate a non-humanoid creature (fish, eel, snake, worm, spider, insect, crab) from a model, and turn a plain-language motion request into a clip JSON. Use when the user gives a creature model, asks for a new animation ("被打到往後縮", "游快一點"), or asks to change an existing clip (slower, bigger, fewer bones).
 ---
 
 # critter-rig
@@ -48,6 +48,8 @@ Read `schema/motion.schema.json` for the parameters. The ops:
 | `bulge` | swell part of the spine; `to` makes the bulge slide | 鼓肚子、河豚、吞東西、呼吸起伏 |
 | `gait` | legged only: feet step, plant and slide back (IK baked); `pattern`, `direction`, `stride`, `lift`, `duty` | 走、跑、爬、轉身、後退 |
 | `body_bob` | body rises, sways or nods while planted feet stay put | 呼吸、待機、緊張地晃 |
+| `reach` | legged only: move feet to an `offset` (BL, x = outward); `follow` 1 rides with the body, 0 stays in the world | 舉腳、示威、揮腳、攻擊、挪一隻腳 |
+| `leg_curl` | legged only: fold legs in, knees up; folded legs ride with the body | 死掉縮腳、嚇到縮起來、空降時收腳 |
 
 Words → numbers:
 
@@ -61,6 +63,14 @@ Words → numbers:
 | 循環 | `loop: true`; periodic ops need `cycles`, whole-clip `at`, no `decay`/`envelope`; others `return: true` |
 
 A wave that starts mid-clip needs `envelope.in` (≥ 3 frames) or it pops.
+
+Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit, death, spawn, attack):
+
+- Leg targets: `legs`, `legs_L`/`legs_R`, `legs_front`/`legs_back` (first/last pair), `legs_fore`/`legs_hind` (front/back half), `group_A`/`group_B`, or one leg `leg_L1`…`leg_R5`. Legs a creature lacks are skipped and listed.
+- Any leg no op moves stays planted; the body can bob, turn, get hit and the knees take it up. IK is baked into plain bone keys.
+- 走快一點 → more `cycles` or a shorter clip; 步伐大一點 → `stride` (too long fails `leg_reach`); 跑 → `duty` 0.5. `pitch` angle < 0 = nose up.
+- `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
+- Leg checks: `foot_slip`, `ground_penetration`, `leg_reach`, `knee_flip`, `leg_cross`. A body that rolls over with folded legs must rise first, or feet sweep through the floor.
 
 After a change, show the user the diff, not the whole file.
 
@@ -78,8 +88,9 @@ Bones are one cost, not the only one. In order of usual impact on mobile: number
 - Override: `--max-bones`, `--max-influences`, `--fin-bones`. Clips do not change: ops work on `u` (0 head → 1 tail), so the same clip fits 6 or 20 spine bones.
 - The report's `notes` say what the budget cut (fins to 1 bone, dorsal/ventral merged, spine shortened).
 
-## Limits (v0.1)
+## Limits
 
-- Single spine creatures only. No legs, no IK.
+- One spine, or a short body with paired legs (2–5 pairs). No four-legged vertebrates, wings or jaws yet.
+- Flat ground only; slopes need engine-side IK on top of the baked clip.
 - Preview weights are distance-based; final weights come from Blender bone heat.
 - Small fins (e.g. a thin ventral fin) can be missed; add them by hand.

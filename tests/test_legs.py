@@ -1,6 +1,8 @@
 """v0.2 legged creatures (docs/spec-v0.2-legs.md §11).
 L0: two-bone IK, the leg skeleton template and per-leg preview weights.
-L1: gait, planted feet (baked IK) and the leg checks."""
+L1: gait, planted feet (baked IK) and the leg checks.
+L2: finding the body and legs on a mesh.
+L3: reach, leg_curl, free gait, leg_cross and the full legged preset set."""
 
 import json
 import os
@@ -14,12 +16,14 @@ from critter_rig.core import ik
 from critter_rig.core import mathutil as M
 from critter_rig.core.evaluate import evaluate
 from critter_rig.core.ops import gait as gaitmod
+from critter_rig.core.ops import leg_curl as curlmod
 from critter_rig.geometry import analyze_legs
 from critter_rig.geometry import creatures
 from critter_rig.geometry import rig as rigmod
 from critter_rig.geometry import skin as skinmod
 
 LEGGED_KINDS = ("spider", "spider_long", "insect", "crab")
+LEGGED_PRESETS = ["attack", "death", "hit", "idle", "run", "spawn", "turn_left", "turn_right", "walk"]
 
 
 class TwoBoneIKTest(unittest.TestCase):
@@ -238,7 +242,14 @@ class PlantedFeetTest(unittest.TestCase):
                 r = pipeline.run(os.path.join(tempfile.mkdtemp(), kind + ".glb"), kind=kind, th=th)
                 self.assertTrue(r["ok"], (kind, profile, [(c["name"], k, v["value"])
                                 for c in r["clips"] for k, v in c["checks"].items() if not v["ok"]]))
-                self.assertEqual(sorted(c["name"] for c in r["clips"]), ["idle", "walk"])
+                self.assertEqual(sorted(c["name"] for c in r["clips"]), LEGGED_PRESETS)
+
+    def test_legged_examples_pass_on_every_test_creature(self):
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "examples", "legged")
+        for kind in LEGGED_KINDS:
+            r = pipeline.run(os.path.join(tempfile.mkdtemp(), kind + ".glb"), kind=kind, clip_paths=[d])
+            self.assertTrue(r["ok"], (kind, [(c["name"], k, v["value"]) for c in r["clips"]
+                                             for k, v in c["checks"].items() if not v["ok"]]))
 
     def test_feet_stay_put_while_the_body_moves(self):
         _, _, _, rig = _built("spider")
@@ -277,6 +288,135 @@ class PlantedFeetTest(unittest.TestCase):
         b = legsmod.plant(evaluate(clip, rig.skeleton), rig).digest()
         self.assertEqual(a, b)
 
+
+
+def _bad(r, by):
+    return [(n, k, v["value"]) for n, c in by.items() for k, v in c["checks"].items() if not v["ok"]]
+
+
+def _body_xf(ev, rig, f, chain):
+    """(rotation, origin) of a leg's parent bone at frame f, creature space."""
+    from critter_rig import pose
+    local, placed = pose._solve(ev, rig)[f]
+    t, q, s = local[0]
+    r_root = M.quat_to_mat3(q)
+    p = rig.joints[[i for i, j in enumerate(rig.joints) if j.chain == chain][0]].parent
+    _, r, head = placed[p]
+    return M.mat3_mul(r_root, r), M.add(t, M.mat3_vec(r_root, head)), p
+
+
+class ReachAndCurlTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        _, _, _, cls.rig = _built("spider")
+
+    def test_reach_puts_the_foot_at_the_offset_and_mirrors_x(self):
+        rig = self.rig
+        clip = _clip("r", [{"op": "reach", "target": "legs_front", "offset": [0.05, -0.1, 0.2],
+                            "at": [0, 10]}], 12, loop=False)
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        bl = rig.body_length
+        for chain, sx in (("leg_L1", 1.0), ("leg_R1", -1.0)):
+            want = M.add(rig.legs[chain]["tip"], M.scale((0.05 * sx, -0.1, 0.2), bl))
+            r = ev.legs[chain][12]
+            self.assertLess(M.dist(r["tip"], want) / bl, 1e-6, chain)
+            self.assertFalse(r["planted"])
+        for r in ev.legs["leg_L2"]:          # the other legs stay put
+            self.assertLess(M.dist(r["tip"], rig.legs["leg_L2"]["tip"]), 1e-9)
+
+    def test_raised_foot_rides_with_the_body_unless_follow_is_0(self):
+        rig = self.rig
+        bl = rig.body_length
+        for follow in (1, 0):
+            clip = _clip("r", [{"op": "reach", "target": "leg_L1", "offset": [0, -0.05, 0.2],
+                                "follow": follow, "at": [0, 4]},
+                               {"op": "translate", "dir": "up", "amount": 0.1, "at": [6, 10]}],
+                         12, loop=False)
+            ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+            lift = (ev.legs["leg_L1"][12]["tip"][2] - ev.legs["leg_L1"][4]["tip"][2]) / bl
+            self.assertAlmostEqual(lift, 0.1 * follow, places=6)
+
+    def test_single_leg_target_and_missing_leg(self):
+        sk = self.rig.skeleton
+        self.assertEqual(sk.leg_chains("leg_R3"), ["leg_R3"])
+        self.assertEqual(sk.leg_chains("leg_L5"), [])
+        self.assertEqual(sk.leg_chains("legs_fore"), ["leg_L1", "leg_L2", "leg_R1", "leg_R2"])
+        self.assertEqual(sk.leg_chains("legs_hind"), ["leg_L3", "leg_L4", "leg_R3", "leg_R4"])
+        clip = _clip("r", [{"op": "reach", "target": "leg_L5", "offset": [0, 0, 0.1]}], 8, loop=False)
+        ev = evaluate(clip, sk)
+        self.assertEqual([t for _, _, t in ev.skipped], ["leg_L5"])
+
+    def test_tucked_feet_stay_reachable_and_off_the_ground(self):
+        for kind in LEGGED_KINDS:
+            _, _, _, rig = _built(kind)
+            sk = rig.skeleton
+            ground = min(f[2] for f in sk.feet.values())
+            for chain in sorted(sk.reach):
+                root, length, folded = sk.reach[chain]
+                last = None
+                for i in range(11):
+                    c = M.add(sk.feet[chain], curlmod.tucked(sk, chain, i / 10))
+                    d = M.dist(c, root)
+                    self.assertGreaterEqual(d, gaitmod.FOLD_SAFETY * folded - 1e-9, (kind, chain, i))
+                    self.assertLessEqual(d, length + 1e-9, (kind, chain, i))
+                    self.assertGreaterEqual(c[2], ground - 1e-9, (kind, chain, i))
+                    if last is not None:
+                        self.assertLessEqual(d, last + 1e-9)       # only ever closer
+                    last = d
+
+    def test_curled_legs_roll_over_with_the_body(self):
+        rig = self.rig
+        clip = _clip("d", [{"op": "leg_curl", "at": [0, 8]},
+                           {"op": "translate", "dir": "up", "amount": 0.3, "at": [8, 12]},
+                           {"op": "roll", "angle": 180, "at": [12, 30]}], 30, loop=False)
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        for chain in ("leg_L1", "leg_R4"):
+            seen = []
+            for f in (8, 20, 30):
+                r, o, _ = _body_xf(ev, rig, f, chain)
+                seen.append(M.mat3_vec(M.mat3_transpose(r), M.sub(ev.legs[chain][f]["tip"], o)))
+            for v in seen[1:]:
+                self.assertLess(M.dist(v, seen[0]) / rig.body_length, 1e-6, chain)
+            self.assertTrue(all(x["reached"] for x in ev.legs[chain]))
+        # upside down at the end: the folded feet point up
+        self.assertGreater(ev.legs["leg_L1"][30]["tip"][2], 0.0)
+
+    def test_tangled_legs_are_caught(self):
+        a = self.rig.legs["leg_L1"]["tip"]
+        b = self.rig.legs["leg_L2"]["tip"]
+        off = list(M.scale(M.sub(b, a), 1.0 / self.rig.body_length))
+        off[2] += 0.01
+        _, by = _run("spider", [_clip("tangle", [{"op": "reach", "target": "leg_L1", "offset": off,
+                                                   "follow": 0, "at": [0, 8]}], 10, loop=False)])
+        self.assertFalse(by["tangle"]["checks"]["leg_cross"]["ok"])
+
+
+class FreeGaitTest(unittest.TestCase):
+    def test_free_walk_and_turn_keep_planted_feet_still_in_the_world(self):
+        clips = [_clip("walk_free", [{"op": "gait", "cycles": 2, "stride": 0.25, "duty": 0.65}], 48),
+                 _clip("turn_free", [{"op": "gait", "cycles": 1, "direction": "turn_right",
+                                      "turn_deg": 40}], 32)]
+        for c in clips:
+            c["root_policy"] = "free"
+        r, by = _run("spider", clips)
+        self.assertTrue(r["ok"], _bad(r, by))
+        self.assertIn("free", by["walk_free"]["checks"]["root_policy"]["value"])
+
+    def test_root_travels_stride_over_duty_per_cycle(self):
+        _, _, _, rig = _built("spider")
+        clip = _clip("w", [{"op": "gait", "cycles": 2, "stride": 0.25, "duty": 0.5, "bob": 0}], 40)
+        clip["root_policy"] = "free"
+        ev = evaluate(clip, rig.skeleton)
+        self.assertAlmostEqual(ev.delta(40, "root").loc[1], -2 * 0.25 / 0.5, places=9)
+        clip["root_policy"] = "in_place"
+        self.assertEqual(evaluate(clip, rig.skeleton).delta(40, "root").loc, [0.0, 0.0, 0.0])
+
+    def test_in_place_clips_report_how_fast_to_move_the_object(self):
+        _, by = _run("spider", [_clip("walk", [{"op": "gait", "cycles": 2, "stride": 0.3, "duty": 0.6}], 30),
+                                _clip("turn", [{"op": "gait", "cycles": 1, "direction": "turn_left",
+                                                "turn_deg": 45}], 30)])
+        self.assertAlmostEqual(by["walk"]["travel"]["bl_per_s"], 0.3 / 0.6 * 2, places=4)
+        self.assertAlmostEqual(by["turn"]["travel"]["deg_per_s"], 45.0, places=3)
 
 
 # Detection tolerances in BL (spec-v0.2-legs §11, L2). A leg's root is where

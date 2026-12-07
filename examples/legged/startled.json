@@ -1,0 +1,17 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "startled",
+  "description": "蜘蛛被嚇到：前腳猛地縮起來、身體往後一彈，停一下，再慢慢放鬆回到原位。",
+  "fps": 30,
+  "frames": 40,
+  "tracks": [
+    { "op": "leg_curl", "target": "legs_fore", "amount": 0.6, "curve": "ease_out",
+      "at": [0, 4], "return": true, "return_at": [18, 34] },
+    { "op": "translate", "dir": "back", "amount": 0.08, "curve": "ease_out",
+      "at": [0, 4], "return": true, "return_at": [18, 34] },
+    { "op": "rotate", "axis": "pitch", "angle": -6, "curve": "ease_out",
+      "at": [0, 4], "return": true, "return_at": [18, 34] },
+    { "op": "shake", "target": "root", "amp": 2, "axes": ["yaw"], "freq_hz": 10,
+      "decay": "exp", "at": [2, 18] }
+  ]
+}

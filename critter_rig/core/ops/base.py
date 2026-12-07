@@ -127,17 +127,23 @@ class Skeleton:
         """Leg chain names for a leg target (spec-v0.2-legs §7.1), or None when
         target is not a leg group. Legs are leg_L1.. (front) to leg_Rn (back)."""
         legs = sorted(c for c in self.chains if c.startswith("leg_"))
-        if target not in ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "group_A", "group_B"):
+        if target.startswith("leg_"):
+            return [target] if target in self.chains else []
+        if target not in ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "legs_fore",
+                          "legs_hind", "group_A", "group_B"):
             return None
         if not legs:
             return []
         last = max(int(c[5:]) for c in legs)
+        fore = max(1, last // 2)          # front half of the pairs (L1 L2 R1 R2 on a spider)
         pick = {
             "legs": lambda s, k: True,
             "legs_L": lambda s, k: s == "L",
             "legs_R": lambda s, k: s == "R",
             "legs_front": lambda s, k: k == 1,
             "legs_back": lambda s, k: k == last,
+            "legs_fore": lambda s, k: k <= fore,
+            "legs_hind": lambda s, k: k > last - fore,
             "group_A": lambda s, k: (s == "L") == (k % 2 == 1),   # L1 R2 L3 R4
             "group_B": lambda s, k: (s == "L") != (k % 2 == 1),
         }[target]
@@ -166,6 +172,7 @@ class Context:
         self.frames = clip["frames"]
         self.loop = clip["loop"]
         self.seed = clip["seed"]
+        self.root_policy = clip.get("root_policy", "in_place")
         self.track_index = track_index
 
 

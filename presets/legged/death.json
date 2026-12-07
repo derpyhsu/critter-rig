@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "death",
+  "description": "Dies: a last shudder, the legs fold in, it flips onto its back and lies still.",
+  "fps": 30,
+  "frames": 48,
+  "root_policy": "free",
+  "tracks": [
+    { "op": "shake", "target": "root", "amp": 4, "axes": ["yaw"], "freq_hz": 8,
+      "decay": "linear", "at": [0, 10] },
+    { "op": "leg_curl", "amount": 1, "curve": "ease_out", "at": [0, 12] },
+    { "op": "translate", "dir": "up", "amount": 0.3, "curve": "ease_out",
+      "at": [10, 20], "return": true, "return_at": [24, 36], "return_curve": "ease_in" },
+    { "op": "roll", "angle": 180, "curve": "ease_in_out", "at": [12, 32] }
+  ]
+}

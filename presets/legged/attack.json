@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schema/motion.schema.json",
+  "name": "attack",
+  "description": "Attacks: rears up with the front legs raised, then lunges forward and strikes.",
+  "fps": 30,
+  "frames": 30,
+  "tracks": [
+    { "op": "rotate", "axis": "pitch", "angle": -15, "curve": "ease_out",
+      "at": [0, 10], "return": true, "return_at": [14, 24] },
+    { "op": "reach", "target": "legs_front", "offset": [0.02, -0.15, 0.3], "curve": "ease_out",
+      "at": [0, 10], "return": true, "return_at": [14, 24] },
+    { "op": "reach", "target": "leg_L2", "offset": [0.05, -0.05, 0.15], "curve": "ease_out",
+      "at": [2, 10], "return": true, "return_at": [14, 24] },
+    { "op": "reach", "target": "leg_R2", "offset": [0.05, -0.05, 0.15], "curve": "ease_out",
+      "at": [2, 10], "return": true, "return_at": [14, 24] },
+    { "op": "translate", "dir": "forward", "amount": 0.08, "curve": "ease_in",
+      "at": [10, 14], "return": true, "return_at": [16, 28] }
+  ]
+}

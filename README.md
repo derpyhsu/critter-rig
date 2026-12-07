@@ -2,7 +2,7 @@
 
 **Auto-rig and animate fish, eels, snakes and worms — then describe new motions in plain words.**
 
-Mixamo does this for humanoids. critter-rig does it for creatures with one long spine: drop in a model, it finds the head, tail, up direction and fins, builds a skeleton, skins it, and bakes a set of animations into a `.glb` you can load in any engine. New motions are short JSON files, so an AI agent (or you) can write "jolt back, then whip the tail twice" and get a clip that passes its checks.
+Mixamo does this for humanoids. critter-rig does it for creatures with one long spine, and for many-legged ones like spiders: drop in a model, it finds the head, tail, up direction and fins, builds a skeleton, skins it, and bakes a set of animations into a `.glb` you can load in any engine. New motions are short JSON files, so an AI agent (or you) can write "jolt back, then whip the tail twice" and get a clip that passes its checks.
 
 > **Status: early (M0).** Everything below runs today with plain Python and has been checked headless in Blender 5.3, but only on built-in test creatures. Real models have not been tried yet. Expect rough edges.
 
@@ -19,7 +19,7 @@ model.glb ──▶ markers ──▶ skeleton ──▶ skin weights ──▶ 
 
 - **Markers with confidence.** Each marker says how sure it is. Low ones are shown red, so you fix one point instead of rigging by hand. A worm (same at both ends) is flagged on purpose rather than guessed.
 - **One skeleton template for every creature.** Motions address the body by position (`u`: 0 = head, 1 = tail), not bone names, so the same clip fits a 6-bone sardine and a 20-bone eel.
-- **Motions as data.** 9 building blocks — `wave`, `fin_flutter`, `translate`, `rotate`, `scale`, `shake`, `curl`, `roll`, `bulge` — composed in a JSON file, plus `gait` and `body_bob` for legged creatures (v0.2, in progress). Deterministic: same file, same animation, every time.
+- **Motions as data.** 9 building blocks — `wave`, `fin_flutter`, `translate`, `rotate`, `scale`, `shake`, `curl`, `roll`, `bulge` — composed in a JSON file, plus `gait`, `body_bob`, `reach` and `leg_curl` for legged creatures (v0.2). Deterministic: same file, same animation, every time.
 - **Checks on every clip.** Loop seams, joint limits, root motion policy, key reduction error, scale leaking into child bones, and a read-back of the exported file. The rig is checked too: bone budget, bones per vertex, and skin weights that flip between neighbouring vertices (creases at fin roots).
 - **Performance profiles.** `mobile_low`, `mobile`, `hero` set bone budget, bones per vertex and key tolerance; the rig shrinks to fit and says what it cut.
 - **A viewer.** three.js page with playback, markers, per-clip checks and one-click MP4 export.
@@ -35,7 +35,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-Open <http://127.0.0.1:8765/viewer/>, pick a clip, press play. Built-in test creatures: `fish`, `fish_nodorsal`, `eel`, `snake`, `worm`. Legged ones for v0.2 (in progress: they `walk` and `idle` with planted feet, legs are found on real models too, tried on a scanned CC0 spider): `spider`, `spider_long`, `insect`, `crab`; see [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md).
+Open <http://127.0.0.1:8765/viewer/>, pick a clip, press play. Built-in test creatures: `fish`, `fish_nodorsal`, `eel`, `snake`, `worm`. Legged ones for v0.2 (idle, walk, run, turn, hit, death, spawn, attack with planted feet; legs are found on real models too, tried on a scanned CC0 spider): `spider`, `spider_long`, `insect`, `crab`; see [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md).
 
 Your own model:
 
@@ -100,7 +100,8 @@ Override with `--max-bones`, `--max-influences`, `--fin-bones`. When the budget 
 
 ## Limits
 
-- One spine only. No legs, no IK, no jaws (a "bite" needs a mouth bone).
+- One spine, or a short body with 2–5 pairs of legs (spiders, insects, crabs). No four-legged vertebrates, wings or jaws (a "bite" needs a mouth bone).
+- Legged clips assume flat ground; the IK is baked into the clip.
 - Skin weights are a distance-based preview. Fine for judging motion; production weights should come from Blender (planned).
 - Small fins (e.g. thin ventral fins) can be missed; add them in `creature.json`.
 - `.glb` (uncompressed) and `.obj` in; convert `.fbx` with Blender first.
