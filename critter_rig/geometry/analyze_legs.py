@@ -129,9 +129,10 @@ def _balls(core, depth, allowed, grid, extra=1):
     """Union of balls around core voxels, each as big as its own depth (+extra):
     rebuilds the thick body without running out along the thin legs.
     Multi-source BFS that remembers which core voxel each cell came from."""
-    origin = {c: c for c in core}
-    radius = {c: depth[c] + extra for c in core}
-    q = deque(core)
+    order = sorted(core)                    # set order differs across Python versions
+    origin = {c: c for c in order}
+    radius = {c: depth[c] + extra for c in order}
+    q = deque(order)
     while q:
         c = q.popleft()
         o = origin[c]
@@ -166,12 +167,14 @@ def _adjacency(mesh, ids, n):
 def _components(vertices, adj):
     left = set(vertices)
     out = []
-    while left:
-        start = left.pop()
+    for start in sorted(vertices):
+        if start not in left:
+            continue
+        left.discard(start)
         comp, stack = [start], [start]
         while stack:
             v = stack.pop()
-            for w in adj[v]:
+            for w in sorted(adj[v]):
                 if w in left:
                     left.discard(w)
                     comp.append(w)
@@ -215,7 +218,7 @@ def _attach(exit_, core, skin_w, half_width):
     """Where a leg is hinged on the body: on the surface of the body core
     (core + its skin) facing the point where the leg leaves the body, but not
     further out than 85% of the body's half-width there."""
-    k = min(core, key=lambda q: M.dist2(q, exit_) if hasattr(M, "dist2") else M.dist(q, exit_))
+    k = min(core, key=lambda q: M.dist(q, exit_))
     d = M.sub(exit_, k)
     n = M.norm(d)
     root = exit_ if n <= skin_w else M.add(k, M.scale(d, skin_w / n))
@@ -232,6 +235,7 @@ def _split(t, depth, solid, grid, vkey, adj, pos):
     core = {c for c, d in depth.items() if d >= t}
     if not core:
         return None
+    core = sorted(core)
     body_cells = _balls(core, depth, solid, grid)
     body_v = [i for i, k in enumerate(vkey) if k in body_cells]
     rest_v = [i for i, k in enumerate(vkey) if k not in body_cells]
@@ -303,7 +307,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     notes = []
     # Body axis from the core only (the thick parts: legs never reach that
     # deep), PCA across the up axis. Body vertices near the legs would tilt it.
-    bp = [_center(k, grid) for k in core]
+    bp = [_center(k, grid) for k in sorted(core)]
     c = tuple(sum(p[i] for p in bp) / len(bp) for i in range(3))
     e1 = M.normalize(M.cross(U, (1.0, 0.0, 0.0)) if abs(U[0]) < 0.9 else M.cross(U, (0.0, 1.0, 0.0)))
     e2 = M.cross(U, e1)

@@ -203,7 +203,19 @@ class GaitTest(unittest.TestCase):
         ev = evaluate(_clip("w", [{"op": "gait", "cycles": 1, "stride": 0.3, "duty": 0.6}]), self.rig.skeleton)
         ys = [ev.feet[f]["leg_L1"][1] for f in range(0, 19)]        # L1 is on the ground for 60%
         self.assertTrue(all(b > a for a, b in zip(ys, ys[1:])))     # toward +Y: the tail
-        self.assertAlmostEqual(ys[0], -0.15, places=9)
+        shift = gaitmod.step_center(self.rig.skeleton, "leg_L1", (0.0, -1.0, 0.0), 0.3)
+        self.assertAlmostEqual(ys[0], -(0.15 + shift), places=9)    # starts half a stride ahead
+
+    def test_steps_stay_within_reach(self):
+        for chain in self.rig.legs:
+            root, far, folded = self.rig.skeleton.reach[chain]
+            foot = self.rig.skeleton.feet[chain]
+            shift = gaitmod.step_center(self.rig.skeleton, chain, (0.0, -1.0, 0.0), 0.3)
+            for along in (0.5, -0.5):
+                p = M.add(foot, (0.0, -(along * 0.3 + shift), 0.0))
+                d = M.dist(p, root)
+                self.assertLessEqual(d, gaitmod.REACH_SAFETY * far + 1e-9, chain)
+                self.assertGreaterEqual(d, gaitmod.FOLD_SAFETY * folded - 1e-9, chain)
 
     def test_step_shape(self):
         self.assertEqual(gaitmod.step(0.0, 0.6), (0.5, 0.0))

@@ -303,7 +303,11 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         lengths[chain] = M.dist(a, b) / body_length
 
     feet = {c: M.scale(v["tip"], 1.0 / body_length) for c, v in leg_info.items()}
-    skeleton = Skeleton(chains, lengths, feet)
+    reach = {c: (M.scale(v["root"], 1.0 / body_length),
+                 (M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])) / body_length,
+                 abs(M.dist(v["root"], v["knee"]) - M.dist(v["knee"], v["tip"])) / body_length)
+             for c, v in leg_info.items()}
+    skeleton = Skeleton(chains, lengths, feet, reach)
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]

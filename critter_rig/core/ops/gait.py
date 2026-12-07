@@ -40,6 +40,43 @@ PARAMS = [
 ]
 
 
+REACH_SAFETY = 0.97     # keep feet inside this fraction of the leg's full reach
+FOLD_SAFETY = 1.05      # ... and this much farther than the leg's folded reach
+
+
+def _margin(p, u, r_min, r_max):
+    """How far a foot at p (relative to its leg root) can move along unit u
+    and stay between r_min (leg folded) and r_max (leg stretched). The
+    distance along the move is a parabola in the step, so leaving the outer
+    circle or entering the inner one are both roots of a quadratic."""
+    pu, pp = M.dot(p, u), M.dot(p, p)
+    out = -pu + math.sqrt(max(0.0, pu * pu - (pp - r_max * r_max)))
+    disc = pu * pu - (pp - r_min * r_min)
+    if disc > 0:
+        enter = -pu - math.sqrt(disc)
+        if enter >= 0:
+            out = min(out, enter)
+    return out
+
+
+def step_center(skeleton, chain, u, stride):
+    """Where along u (BL) to center this leg's step so both ends are within
+    reach. A leg standing stretched forward steps back from where it stands;
+    the stride stays the same, so every foot slides at the body's speed.
+    Returns 0 when nothing is known about the leg."""
+    if chain not in skeleton.reach or chain not in skeleton.feet:
+        return 0.0
+    root, length, folded = skeleton.reach[chain]
+    p = M.sub(skeleton.feet[chain], root)
+    r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
+    fwd = _margin(p, u, r_min, r_max)
+    back = _margin(p, M.scale(u, -1.0), r_min, r_max)
+    lo, hi = 0.5 * stride - back, fwd - 0.5 * stride
+    if lo > hi:                       # the stride does not fit: split the miss
+        return 0.5 * (lo + hi)
+    return min(max(0.0, lo), hi)
+
+
 def phase_of(chain, pattern, n_pairs):
     """Where in the cycle a leg starts, 0..1."""
     side, k = chain[4], int(chain[5:])
@@ -75,7 +112,8 @@ def evaluate(ctx, p, frame):
         up = (0.0, 0.0, p["lift"] * h)
         d = p["direction"]
         if d in _MOVE:
-            move = M.scale(_MOVE[d], along * p["stride"])
+            shift = step_center(ctx.skeleton, chain, _MOVE[d], p["stride"])
+            move = M.scale(_MOVE[d], along * p["stride"] + shift)
         else:
             foot = ctx.skeleton.feet.get(chain)
             if foot is None:
