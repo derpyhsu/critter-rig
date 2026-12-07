@@ -12,7 +12,7 @@ import json
 import math
 import os
 
-from . import checks, pose
+from . import checks, legs, pose
 from .core import clip as clipmod
 from .core import keys as keymod
 from .core import mathutil as M
@@ -26,6 +26,7 @@ from .io import glb_read, glb_write
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_THRESHOLDS = os.path.join(ROOT, "thresholds.json")
 DEFAULT_CLIPS = os.path.join(ROOT, "presets", "clips")
+DEFAULT_LEGGED_CLIPS = os.path.join(ROOT, "presets", "legged")
 
 
 def load_thresholds(path=None, profile=None, max_bones=None, max_influences=None):
@@ -126,7 +127,13 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
                               th["skin"].get("smooth_radius_bl", 0.04))
     bl = rig.body_length
     tol_deg = th["keys"]["reduce_tolerance_deg"]
+    if rig.legs:
+        # Planted feet: a small angle error on body or leg bones moves the
+        # foot by angle x distance, so keys are kept tighter (spec-v0.2-legs §8).
+        tol_deg = min(tol_deg, th.get("legs", {}).get("key_tolerance_deg", tol_deg))
     tol_loc = th["keys"]["reduce_tolerance_bl"] * bl
+    if rig.legs:
+        tol_loc = min(tol_loc, th.get("legs", {}).get("key_tolerance_bl", 1.0) * bl)
 
     tol_scale = th["keys"].get("reduce_tolerance_scale", 0.002)
 
@@ -137,6 +144,8 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
     out_clips, infos = [], []
     for c in clips:
         ev = evaluate(c, rig.skeleton)
+        if rig.legs:
+            legs.plant(ev, rig)
         full = pose.channels(ev, rig)
         reduced = pose.channels(ev, rig, reduce)
         err, kept, total = _reduction_stats(full, reduced)
@@ -145,6 +154,9 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
                "scale_leak": checks.scale_leak(ev, rig, th)}
         if ev.clip["loop"]:
             res["loop_seam"] = checks.loop_seam(ev, th)
+        if rig.legs:
+            legs.measure_exported(ev, rig, reduced)
+            res.update(legs.checks(ev, rig, th))
         res["key_reduction"] = {"ok": err <= tol_deg + 1e-6,
                                 "value": f"{kept}/{total} keys, max {err:.3f}°"}
         infos.append({"name": ev.clip["name"], "frames": ev.clip["frames"], "fps": ev.clip["fps"],
@@ -224,8 +236,9 @@ def roundtrip(path, full_clips, th):
 def run(out_path, model=None, kind=None, creature=None, clip_paths=None, th=None,
         use_truth=False, fin_bones=1, up="z", strict=False):
     th = th or load_thresholds()
-    clips = load_clips(clip_paths or [DEFAULT_CLIPS])
     mesh, markers, bl, cj, notes = prepare(model, kind, creature, use_truth, up)
+    legged = bool(rigmod.legs_in({k: v["pos"] for k, v in markers.items()}))
+    clips = load_clips(clip_paths or [DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS])
     low = low_confidence(markers, th)
     if low and strict:
         return {"stopped": True, "low_confidence": low, "creature": cj, "notes": notes}

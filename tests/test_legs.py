@@ -1,14 +1,19 @@
-"""v0.2 legged creatures, milestone L0 (docs/spec-v0.2-legs.md §11):
-two-bone IK, the leg skeleton template and per-leg preview weights."""
+"""v0.2 legged creatures (docs/spec-v0.2-legs.md §11).
+L0: two-bone IK, the leg skeleton template and per-leg preview weights.
+L1: gait, planted feet (baked IK) and the leg checks."""
 
+import json
 import os
 import random
 import tempfile
 import unittest
 
+from critter_rig import legs as legsmod
 from critter_rig import pipeline
 from critter_rig.core import ik
 from critter_rig.core import mathutil as M
+from critter_rig.core.evaluate import evaluate
+from critter_rig.core.ops import gait as gaitmod
 from critter_rig.geometry import creatures
 from critter_rig.geometry import rig as rigmod
 from critter_rig.geometry import skin as skinmod
@@ -155,6 +160,109 @@ class LegSkinTest(unittest.TestCase):
         for name, c in report["rig_checks"].items():
             self.assertTrue(c["ok"], (name, c))
         self.assertEqual(report["rig_checks"]["unweighted_verts"]["value"], "0 vertices")
+
+
+
+def _clip(name, tracks, frames=32, loop=True):
+    return {"name": name, "fps": 30, "frames": frames, "loop": loop, "tracks": tracks}
+
+
+def _run(kind, clips, profile=None, tweak=None):
+    """Run the pipeline on clips (dicts) written to a temp folder."""
+    d = tempfile.mkdtemp()
+    for c in clips:
+        with open(os.path.join(d, c["name"] + ".json"), "w", encoding="utf-8") as f:
+            json.dump(c, f)
+    th = pipeline.load_thresholds(profile=profile)
+    if tweak:
+        tweak(th)
+    r = pipeline.run(os.path.join(d, kind + ".glb"), kind=kind, clip_paths=[d], th=th)
+    return r, {c["name"]: c for c in r["clips"]}
+
+
+class GaitTest(unittest.TestCase):
+    def setUp(self):
+        _, _, _, self.rig = _built("spider")
+
+    def test_feet_close_their_loop(self):
+        for pattern in gait_patterns():
+            ev = evaluate(_clip("w", [{"op": "gait", "cycles": 2, "pattern": pattern}]), self.rig.skeleton)
+            for chain in self.rig.legs:
+                self.assertLess(M.dist(ev.feet[0][chain], ev.feet[-1][chain]), 1e-9, (pattern, chain))
+
+    def test_tetrapod_groups_never_lift_together(self):
+        ev = evaluate(_clip("w", [{"op": "gait", "cycles": 1, "duty": 0.6}]), self.rig.skeleton)
+        a = set(self.rig.skeleton.leg_chains("group_A"))
+        for f, feet in enumerate(ev.feet):
+            up = {c for c, off in feet.items() if off[2] > 1e-9}
+            self.assertFalse(up & a and up - a, f)
+        self.assertEqual(a, {"leg_L1", "leg_R2", "leg_L3", "leg_R4"})
+
+    def test_planted_foot_slides_back_under_a_forward_walk(self):
+        ev = evaluate(_clip("w", [{"op": "gait", "cycles": 1, "stride": 0.3, "duty": 0.6}]), self.rig.skeleton)
+        ys = [ev.feet[f]["leg_L1"][1] for f in range(0, 19)]        # L1 is on the ground for 60%
+        self.assertTrue(all(b > a for a, b in zip(ys, ys[1:])))     # toward +Y: the tail
+        self.assertAlmostEqual(ys[0], -0.15, places=9)
+
+    def test_step_shape(self):
+        self.assertEqual(gaitmod.step(0.0, 0.6), (0.5, 0.0))
+        along, h = gaitmod.step(0.8, 0.6)
+        self.assertAlmostEqual(along, 0.0, places=9)
+        self.assertAlmostEqual(h, 1.0, places=9)
+
+
+def gait_patterns():
+    return gaitmod.PATTERNS
+
+
+class PlantedFeetTest(unittest.TestCase):
+    def test_presets_pass_every_check_on_every_test_creature(self):
+        for kind in LEGGED_KINDS:
+            for profile in ("mobile_low", "mobile", "hero"):
+                if kind == "crab" and profile == "mobile_low":
+                    continue                       # 10 legs do not fit in 18 bones, by design
+                th = pipeline.load_thresholds(profile=profile)
+                r = pipeline.run(os.path.join(tempfile.mkdtemp(), kind + ".glb"), kind=kind, th=th)
+                self.assertTrue(r["ok"], (kind, profile, [(c["name"], k, v["value"])
+                                for c in r["clips"] for k, v in c["checks"].items() if not v["ok"]]))
+                self.assertEqual(sorted(c["name"] for c in r["clips"]), ["idle", "walk"])
+
+    def test_feet_stay_put_while_the_body_moves(self):
+        _, _, _, rig = _built("spider")
+        clip = _clip("bob", [{"op": "body_bob", "height": 0.1, "sway_deg": 8, "pitch_deg": 5, "cycles": 1}], 40)
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        for chain, frames in ev.legs.items():
+            for r in frames:
+                self.assertLess(M.dist(r["tip"], rig.legs[chain]["tip"]), 1e-9, chain)
+                self.assertTrue(r["reached"])
+
+    def test_turning_and_other_patterns_pass(self):
+        clips = [_clip("turn_left", [{"op": "gait", "cycles": 1, "direction": "turn_left", "turn_deg": 30}]),
+                 _clip("back", [{"op": "gait", "cycles": 1, "direction": "back", "stride": 0.2}]),
+                 _clip("crawl", [{"op": "gait", "cycles": 1, "pattern": "metachronal", "duty": 0.8}], 48)]
+        r, by = _run("spider", clips)
+        self.assertTrue(r["ok"], [(n, k, v["value"]) for n, c in by.items()
+                                  for k, v in c["checks"].items() if not v["ok"]])
+
+    def test_too_long_a_stride_is_caught(self):
+        r, by = _run("spider", [_clip("leap", [{"op": "gait", "cycles": 1, "stride": 1.5}])])
+        self.assertFalse(by["leap"]["checks"]["leg_reach"]["ok"])
+        self.assertFalse(r["ok"])
+
+    def test_coarse_keys_are_caught_by_foot_slip(self):
+        def coarse(th):
+            th["legs"]["key_tolerance_deg"] = 2.0
+            th["keys"]["reduce_tolerance_deg"] = 2.0
+        _, by = _run("spider", [_clip("walk", [{"op": "gait", "cycles": 1}])], tweak=coarse)
+        c = by["walk"]["checks"]
+        self.assertFalse(c["foot_slip"]["ok"] and c["ground_penetration"]["ok"], c)
+
+    def test_baking_is_deterministic(self):
+        _, _, _, rig = _built("spider")
+        clip = _clip("w", [{"op": "gait", "cycles": 1}])
+        a = legsmod.plant(evaluate(clip, rig.skeleton), rig).digest()
+        b = legsmod.plant(evaluate(clip, rig.skeleton), rig).digest()
+        self.assertEqual(a, b)
 
 
 if __name__ == "__main__":

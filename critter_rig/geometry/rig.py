@@ -46,6 +46,7 @@ class Rig:
         # Per leg chain: {"root", "knee", "tip", "side"} in creature space; side
         # is the unit direction the knee bulges out to (the IK pole).
         self.legs = legs or {}
+        self.ground_z = None           # legged: height of the flat ground
 
     def index(self, name):
         for i, j in enumerate(self.joints):
@@ -301,11 +302,16 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         chains[chain] = [k / n for k in range(n)]
         lengths[chain] = M.dist(a, b) / body_length
 
-    skeleton = Skeleton(chains, lengths)
+    feet = {c: M.scale(v["tip"], 1.0 / body_length) for c, v in leg_info.items()}
+    skeleton = Skeleton(chains, lengths, feet)
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]
-    return Rig(joints, skeleton, body_length, line, notes, leg_info)
+    rig = Rig(joints, skeleton, body_length, line, notes, leg_info)
+    if leg_info:
+        tips_z = [v["tip"][2] for v in leg_info.values()]
+        rig.ground_z = markers["mk_ground"][2] if "mk_ground" in markers else min(tips_z)
+    return rig
 
 
 def rest_world_check(rig):

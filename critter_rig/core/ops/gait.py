@@ -1,0 +1,95 @@
+"""gait: walking for legged creatures (spec-v0.2-legs §7.2).
+
+Each leg runs the same step cycle, shifted by its phase. In the stance part of
+the cycle the foot is on the ground and slides back under the body (the clip
+stays in place, like a treadmill); in the swing part it lifts and arcs forward
+to its next foothold. The op only says where each foot should be; legs.plant
+solves the leg bones with IK.
+"""
+
+import math
+
+from .. import mathutil as M
+from .. import params as P
+from .base import Delta, register_op
+
+PATTERNS = ("alternating_tetrapod", "metachronal")
+DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
+_MOVE = {"forward": (0.0, -1.0, 0.0), "back": (0.0, 1.0, 0.0),
+         "left": (1.0, 0.0, 0.0), "right": (-1.0, 0.0, 0.0)}
+
+PARAMS = [
+    P.target("legs", P.LEG_TARGETS),
+    P.Param("cycles", "integer", required=True, minimum=1, maximum=64,
+            doc="Whole step cycles in the clip; every leg steps once per cycle."),
+    P.Param("pattern", "enum", default="alternating_tetrapod", values=PATTERNS,
+            doc="alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. "
+                "metachronal: a wave of steps from the back leg to the front, sides half a cycle apart."),
+    P.Param("direction", "enum", default="forward", values=DIRECTIONS,
+            doc="Which way the body travels (the engine moves the object; the clip stays in place)."),
+    P.Param("stride", "number", default=0.25, minimum=0, maximum=2,
+            doc="Step length in BL: how far a foot slides under the body per cycle."),
+    P.Param("turn_deg", "number", default=30, minimum=0, maximum=180,
+            doc="turn_left / turn_right only: how far the body turns per cycle, degrees."),
+    P.Param("lift", "number", default=0.06, minimum=0, maximum=1,
+            doc="How high a foot lifts at the middle of its swing, BL."),
+    P.Param("duty", "number", default=0.65, minimum=0.5, maximum=0.95,
+            doc="Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5."),
+    P.Param("bob", "number", default=0.01, minimum=0, maximum=0.2,
+            doc="Body dips this much (BL) as each group of feet takes the weight."),
+]
+
+
+def phase_of(chain, pattern, n_pairs):
+    """Where in the cycle a leg starts, 0..1."""
+    side, k = chain[4], int(chain[5:])
+    if pattern == "alternating_tetrapod":
+        return 0.0 if (side == "L") == (k % 2 == 1) else 0.5
+    return ((n_pairs - k) / n_pairs + (0.5 if side == "R" else 0.0)) % 1.0
+
+
+def step(x, duty):
+    """(along, height) for cycle position x in 0..1: along runs +0.5 -> -0.5
+    on the ground (stance), then back to +0.5 in the air (swing)."""
+    x %= 1.0
+    if x < duty:
+        return 0.5 - x / duty, 0.0
+    s = (x - duty) / (1.0 - duty)
+    return -0.5 + 0.5 * (1.0 - math.cos(math.pi * s)), math.sin(math.pi * s)
+
+
+@register_op("gait", PARAMS, "periodic",
+             "Walk, run or turn on legs: feet plant, slide back under the body and step forward. "
+             "Feet are placed with IK. The clip stays in place.")
+def evaluate(ctx, p, frame):
+    legs = ctx.skeleton.leg_chains(p["target"]) or []
+    if not legs:
+        return {}
+    every = ctx.skeleton.leg_chains("legs")
+    n_pairs = max(int(c[5:]) for c in every)
+    t = frame / ctx.frames
+    out = {}
+    for chain in legs:
+        x = p["cycles"] * t + phase_of(chain, p["pattern"], n_pairs)
+        along, h = step(x, p["duty"])
+        up = (0.0, 0.0, p["lift"] * h)
+        d = p["direction"]
+        if d in _MOVE:
+            move = M.scale(_MOVE[d], along * p["stride"])
+        else:
+            foot = ctx.skeleton.feet.get(chain)
+            if foot is None:
+                continue
+            sign = 1.0 if d == "turn_left" else -1.0
+            a = sign * math.radians(p["turn_deg"]) * along
+            moved = M.mat3_vec(M.rot_z(a), (foot[0], foot[1], 0.0))
+            move = (moved[0] - foot[0], moved[1] - foot[1], 0.0)
+        out["foot:" + chain] = M.add(move, up)
+    if p["bob"] > 0:
+        # Lowest when a group has just taken the weight: twice per cycle for
+        # the two-group tetrapod gait, n_pairs times for metachronal.
+        k = 2 if p["pattern"] == "alternating_tetrapod" else n_pairs
+        r = Delta()
+        r.loc[2] = -p["bob"] * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
+        out["root"] = r
+    return out

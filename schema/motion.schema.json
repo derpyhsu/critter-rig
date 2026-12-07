@@ -56,6 +56,78 @@
       "items": {
         "oneOf": [
           {
+            "title": "body_bob",
+            "description": "Body rises, falls and sways; feet stay planted.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "body_bob"
+              },
+              "height": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5,
+                "description": "Up and down, BL (half above, half below rest).",
+                "default": 0.02
+              },
+              "sway_deg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Side to side roll, degrees.",
+                "default": 0
+              },
+              "pitch_deg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Nose up and down, degrees.",
+                "default": 0
+              },
+              "cycles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Whole cycles inside 'at'. Required in loop clips."
+              },
+              "freq_hz": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 30,
+                "description": "Cycles per second. Non-loop clips only."
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "envelope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "in": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "out": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "description": "Fade strength in/out over this many frames."
+              }
+            }
+          },
+          {
             "title": "bulge",
             "description": "Swell or pinch part of the body (scale on spine bones). The scale stays local: bones behind the bulge are not enlarged.",
             "type": "object",
@@ -353,6 +425,105 @@
                   }
                 },
                 "description": "Fade strength in/out over this many frames."
+              }
+            }
+          },
+          {
+            "title": "gait",
+            "description": "Walk, run or turn on legs: feet plant, slide back under the body and step forward. Feet are placed with IK. The clip stays in place.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "cycles"
+            ],
+            "properties": {
+              "op": {
+                "const": "gait"
+              },
+              "target": {
+                "enum": [
+                  "legs",
+                  "legs_L",
+                  "legs_R",
+                  "legs_front",
+                  "legs_back",
+                  "group_A",
+                  "group_B",
+                  "leg_L1",
+                  "leg_L2",
+                  "leg_L3",
+                  "leg_L4",
+                  "leg_L5",
+                  "leg_R1",
+                  "leg_R2",
+                  "leg_R3",
+                  "leg_R4",
+                  "leg_R5"
+                ],
+                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "default": "legs"
+              },
+              "cycles": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Whole step cycles in the clip; every leg steps once per cycle."
+              },
+              "pattern": {
+                "enum": [
+                  "alternating_tetrapod",
+                  "metachronal"
+                ],
+                "description": "alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. metachronal: a wave of steps from the back leg to the front, sides half a cycle apart.",
+                "default": "alternating_tetrapod"
+              },
+              "direction": {
+                "enum": [
+                  "forward",
+                  "back",
+                  "left",
+                  "right",
+                  "turn_left",
+                  "turn_right"
+                ],
+                "description": "Which way the body travels (the engine moves the object; the clip stays in place).",
+                "default": "forward"
+              },
+              "stride": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2,
+                "description": "Step length in BL: how far a foot slides under the body per cycle.",
+                "default": 0.25
+              },
+              "turn_deg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 180,
+                "description": "turn_left / turn_right only: how far the body turns per cycle, degrees.",
+                "default": 30
+              },
+              "lift": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How high a foot lifts at the middle of its swing, BL.",
+                "default": 0.06
+              },
+              "duty": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 0.95,
+                "description": "Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5.",
+                "default": 0.65
+              },
+              "bob": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.2,
+                "description": "Body dips this much (BL) as each group of feet takes the weight.",
+                "default": 0.01
               }
             }
           },

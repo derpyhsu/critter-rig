@@ -18,7 +18,7 @@ model.glb ──▶ 標記點 ──▶ 骨架 ──▶ 權重 ──▶ 動畫
 
 - **標記點附信心值**：沒把握的標紅，你只要修那一點，不用整隻手動綁。蟲兩端長得一樣，會直接標紅請你確認，不硬猜。
 - **所有生物共用一套骨架範本**：動作用身體位置（`u`：0 頭、1 尾）指定，不靠骨頭名稱，同一份動作套在 6 根骨頭的沙丁魚和 20 根骨頭的鰻魚上都成立。
-- **動作是資料**：9 種基本動作（`wave` 波動、`fin_flutter` 拍鰭、`translate` 位移、`rotate` 旋轉、`scale` 縮放、`shake` 抖動、`curl` 捲曲、`roll` 翻滾、`bulge` 局部膨脹）組合成 JSON。同一份檔案每次產生的動畫完全一樣。
+- **動作是資料**：9 種基本動作（`wave` 波動、`fin_flutter` 拍鰭、`translate` 位移、`rotate` 旋轉、`scale` 縮放、`shake` 抖動、`curl` 捲曲、`roll` 翻滾、`bulge` 局部膨脹）組合成 JSON；多腳生物另有 `gait` 步態、`body_bob` 身體起伏（v0.2 開發中）。同一份檔案每次產生的動畫完全一樣。
 - **每段動畫都檢查**：循環接縫、關節角度上限、整體位移規則、關鍵影格精簡誤差、縮放有沒有傳到後面的骨頭、匯出檔讀回比對。骨架也檢查：骨頭預算、每頂點骨頭數、相鄰頂點權重有沒有突然換骨頭（鰭根皺摺）。
 - **效能設定**：`mobile_low`、`mobile`、`hero` 決定骨頭上限、每個頂點受幾根骨頭影響、關鍵影格精度；骨架會自動縮到預算內，並說明刪了什麼。
 - **預覽頁**：three.js 播放、標記點、每段動畫的檢查結果，一鍵下載 MP4。
@@ -34,7 +34,7 @@ python -m critter_rig preview --kind fish --clips presets/clips examples/clips
 python -m http.server 8765
 ```
 
-打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。v0.2 的多腳生物（開發中，目前只有骨架與權重，還不會走路）：`spider`、`spider_long`、`insect`、`crab`，見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
+打開 <http://127.0.0.1:8765/viewer/>，選一段動畫播放。內建測試生物：`fish`、`fish_nodorsal`、`eel`、`snake`、`worm`。v0.2 的多腳生物（開發中：已經會 `walk` 走路與 `idle` 待機，腳會踩住地面；還不會從真實模型自動找出腿）：`spider`、`spider_long`、`insect`、`crab`，見 [`docs/spec-v0.2-legs.md`](docs/spec-v0.2-legs.md)。
 
 用自己的模型：
 

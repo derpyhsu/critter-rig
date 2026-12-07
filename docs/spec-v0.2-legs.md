@@ -1,7 +1,8 @@
 # critter-rig v0.2 — 多腳生物（蜘蛛）規格
 
 > 狀態：規格已定案（2026-12-07）：腿 3 節、`mobile` 上限 27 根、預設 `in_place`、螯與觸肢先併入頭胸部。
-> 進度：**L0 完成**（IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`；`tests/test_legs.py`）。腿的自動偵測（L2）還沒做，所以這些生物一律使用產生器的正確標記點。
+> 進度：**L0、L1 完成**。L0：IK 解算器、腿的骨架範本與預算、每條腿獨立的預覽權重、測試生物 `spider`、`spider_long`、`insect`、`crab`。L1：`gait`、`body_bob`、腳踩住規則（`critter_rig/legs.py`）、`presets/legged/` 的 `walk` 與 `idle`、`foot_slip`／`ground_penetration`／`leg_reach`／`knee_flip` 檢查（量的是精簡關鍵影格後、實際寫進檔案的動畫）。測試在 `tests/test_legs.py`。
+> 尚未做：腿的自動偵測（L2，目前一律使用產生器的正確標記點）、`reach`、`leg_curl`、`leg_cross` 檢查、`root_policy: free` 的步態、其餘預設動作（L3）。
 > 與 v0.1 的關係：沿用 `SPEC.md` 的生物空間、BL 單位、影格語意、組合規則、op 外掛介面、檢查與匯出流程；本文件只寫新增與不同的部分。
 
 ## 1. 一句話
@@ -162,6 +163,8 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 | `knee_flip` | 膝蓋方向與 pole 的夾角超過 90° | 不允許 |
 | `leg_cross` | 相鄰兩條腿的腳尖距離過近（腿打結） | 0.02 BL |
 | 迴圈接縫 | 同 v0.1，另外檢查每條腿的落點序列在接縫處連續 | 同 v0.1 |
+
+關鍵影格精簡：腳踩住時，任何骨頭（包括身體）的小角度誤差都會乘上到腳尖的距離。L1 實測 v0.1 的容差（`mobile` 0.25°、`mobile_low` 0.003 BL）會讓腳穿地 0.003–0.004 BL，所以多腳生物一律收緊到 0.05° 與 0.0005 BL（`thresholds.json` 的 `legs.key_tolerance_*`），關鍵影格約多 40%。`foot_slip` 與 `ground_penetration` 量的是精簡後的動畫。
 
 ## 9. 測試素材
 

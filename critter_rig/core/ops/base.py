@@ -88,9 +88,12 @@ class Skeleton:
     lengths: {chain_name: length in BL}
     """
 
-    def __init__(self, chains, lengths):
+    def __init__(self, chains, lengths, feet=None):
         self.chains = {}
         self.lengths = dict(lengths)
+        # Legged creatures: rest foot (leg tip) per leg chain, in BL, creature
+        # space. Ops such as gait turn feet about the body with it.
+        self.feet = dict(feet or {})
         self.bones = [BoneInfo("root", "root", 0.0, 0)]
         # Fixed order: root, spine, then the other chains by name. Parents
         # always come before children (fins hang off the spine).
@@ -112,7 +115,30 @@ class Skeleton:
                 if chain.startswith("fin_") or chain == "tail_fin":
                     out.extend(self.chains[chain])
             return out
+        legs = self.leg_chains(target)
+        if legs is not None:
+            return [b for c in legs for b in self.chains[c]]
         return list(self.chains.get(target, []))
+
+    def leg_chains(self, target):
+        """Leg chain names for a leg target (spec-v0.2-legs §7.1), or None when
+        target is not a leg group. Legs are leg_L1.. (front) to leg_Rn (back)."""
+        legs = sorted(c for c in self.chains if c.startswith("leg_"))
+        if target not in ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "group_A", "group_B"):
+            return None
+        if not legs:
+            return []
+        last = max(int(c[5:]) for c in legs)
+        pick = {
+            "legs": lambda s, k: True,
+            "legs_L": lambda s, k: s == "L",
+            "legs_R": lambda s, k: s == "R",
+            "legs_front": lambda s, k: k == 1,
+            "legs_back": lambda s, k: k == last,
+            "group_A": lambda s, k: (s == "L") == (k % 2 == 1),   # L1 R2 L3 R4
+            "group_B": lambda s, k: (s == "L") != (k % 2 == 1),
+        }[target]
+        return [c for c in legs if pick(c[4], int(c[5:]))]
 
 
 def uniform_u(n):

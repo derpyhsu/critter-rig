@@ -20,6 +20,7 @@ Model → markers → rig → clips → .glb. You write JSON; the code does the 
 ```
 python -m critter_rig preview <model.glb|.obj> [--clips DIR...] [--profile mobile_low|mobile|hero]
 python -m critter_rig preview --kind fish|eel|snake|worm|fish_nodorsal     # built-in test creatures
+python -m critter_rig preview --kind spider|spider_long|insect|crab          # legged (v0.2): presets/legged/
 python -m critter_rig validate <clip.json>...
 python -m critter_rig retime <clip.json> <factor> [--out F] [--name N]      # 1.5 = slower
 python -m critter_rig analyze <model> --out creature.json                   # markers only
@@ -44,6 +45,8 @@ Read `schema/motion.schema.json` for the parameters. The ops:
 | `curl` | bend whole chain into a C | 縮成一團、轉彎 |
 | `roll` | roll about body axis | 翻肚、死亡 |
 | `bulge` | swell part of the spine; `to` makes the bulge slide | 鼓肚子、河豚、吞東西、呼吸起伏 |
+| `gait` | legged only: feet step, plant and slide back (IK baked); `pattern`, `direction`, `stride`, `lift`, `duty` | 走、跑、爬、轉身、後退 |
+| `body_bob` | body rises, sways or nods while planted feet stay put | 呼吸、待機、緊張地晃 |
 
 Words → numbers:
 

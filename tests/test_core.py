@@ -13,7 +13,8 @@ from critter_rig.core.ops import REGISTRY
 from critter_rig.core.ops.base import template
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRESETS = sorted(glob.glob(os.path.join(ROOT, "presets", "clips", "*.json")))
+PRESETS = sorted(glob.glob(os.path.join(ROOT, "presets", "clips", "*.json")) +
+                 glob.glob(os.path.join(ROOT, "presets", "legged", "*.json")))
 
 
 def load(p):
@@ -73,7 +74,7 @@ class CurveTest(unittest.TestCase):
 
 class ValidatorTest(unittest.TestCase):
     def test_presets_are_valid(self):
-        self.assertEqual(len(PRESETS), 8)
+        self.assertEqual(len(PRESETS), 10)   # 8 for fish-like creatures, 2 legged (walk, idle)
         for p in PRESETS:
             self.assertEqual(clipmod.validate(load(p)), [], p)
 
@@ -160,6 +161,10 @@ class OpsTest(unittest.TestCase):
             "curl": {"op": "curl", "angle": 40, "return": True},
             "roll": {"op": "roll", "angle": 30, "return": True},
             "bulge": {"op": "bulge", "amount": 1.5, "return": True},
+            # Legs: template() has none, so gait only checks that the clip is
+            # valid; tests/test_legs.py checks the feet close their loop.
+            "gait": {"op": "gait", "cycles": 2},
+            "body_bob": {"op": "body_bob", "height": 0.03, "sway_deg": 3, "pitch_deg": 2, "cycles": 2},
         }
         self.assertEqual(set(tracks), set(REGISTRY), "add a loop case for every new op")
         for name, t in tracks.items():

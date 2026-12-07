@@ -112,6 +112,19 @@ def euler_xyz_to_mat3(rx, ry, rz):
     return mat3_mul(rot_z(rz), mat3_mul(rot_y(ry), rot_x(rx)))
 
 
+def mat3_to_euler_xyz(m):
+    """Inverse of euler_xyz_to_mat3: (rx, ry, rz) in radians."""
+    sy = max(-1.0, min(1.0, -m[2][0]))
+    ry = math.asin(sy)
+    if abs(sy) < 1.0 - 1e-12:
+        rx = math.atan2(m[2][1], m[2][2])
+        rz = math.atan2(m[1][0], m[0][0])
+    else:                       # gimbal lock: fold everything into rx
+        rx = math.atan2(-m[1][2], m[1][1])
+        rz = 0.0
+    return rx, ry, rz
+
+
 # --- quaternions (w, x, y, z) --------------------------------------------------
 
 QUAT_IDENTITY = (1.0, 0.0, 0.0, 0.0)

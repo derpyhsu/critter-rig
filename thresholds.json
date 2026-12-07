@@ -28,5 +28,6 @@
   "loop": { "seam_rot_deg": 0.5, "seam_loc_bl": 0.001 },
   "limits": { "spine_joint_deg": 45, "scale_leak": 0.03 },
   "markers": { "min_confidence": 0.7 },
+  "legs": { "foot_slip_bl": 0.005, "ground_bl": 0.002, "key_tolerance_deg": 0.05, "key_tolerance_bl": 0.0005 },
   "roundtrip": { "extra_deg": 0.05 }
 }
