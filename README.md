@@ -136,4 +136,4 @@ Issues and ideas welcome, especially real models that break it (CC0 or your own)
 
 ## License
 
-Not chosen yet (code that imports `bpy` may need to be GPL-compatible). Until a license is added, all rights are reserved.
+[GPL-3.0](LICENSE), the same family as Blender, so the code can run inside Blender as an add-on. Animations and models you make with critter-rig are yours; the license covers the tool's code, not its output.
