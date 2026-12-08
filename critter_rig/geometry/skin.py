@@ -6,6 +6,7 @@ This is not Blender's bone-heat weighting. It exists so the whole pipeline
 weights come from the bpy layer (spec §7.4).
 """
 
+import heapq
 import math
 
 from ..core import mathutil as M
@@ -64,6 +65,16 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     sp = [proj(p) for p in mesh.positions]
     near_leg = [_nearest_leg(p, leg_paths) for p in mesh.positions] if leg_paths \
         else [None] * len(mesh.positions)
+    if leg_paths:
+        # Which leg a vertex is on, and how far along it, by walking the
+        # surface from each foot: curved legs (crabs) wander far from their
+        # straight bones, and the straight-line distance then hands half a
+        # leg to the body. Falls back to the bones where the walk finds nothing.
+        surf, walked = _surface_legs(mesh, leg_paths, bl)
+        if surf is not None:
+            near_leg = [(s_[0], s_[1], 0.0) if s_ is not None else
+                        (nl if nl is not None and nl[0] not in walked else None)
+                        for s_, nl in zip(surf, near_leg)]
     bins = [[] for _ in range(N_BINS)]
     for (s, d), nl in zip(sp, near_leg):
         if nl is not None and nl[1] > 0.15 and nl[2] < 0.5 * d:
@@ -285,6 +296,72 @@ def _leg_path(rig, chain, idx):
         starts.append(acc / total)
         acc += L
     return pts, starts + [1.0], seg, total
+
+
+SURFACE_REACH = 1.3   # the walk from a foot goes this far past the leg's root
+WALK_MAX_RATIO = 1.8  # foot-to-root walk longer than this x the bones: not a clean leg
+
+
+def _surface_legs(mesh, leg_paths, bl):
+    """Per vertex: (leg chain, fraction along the leg from its root) or None,
+    found by walking the mesh surface (Dijkstra over edges) from each foot.
+    The fraction is 1 - d / D, where d is the walk from the foot and D the
+    walk from the foot to the leg's root; a vertex goes to the leg it is
+    relatively closest to. Past the root (fraction < 0) is body.
+    Also returns the legs that were walked; (None, set()) when the mesh has
+    no usable triangles."""
+    if not getattr(mesh, "triangles", None):
+        return None, set()
+    ids, n = weld(mesh.positions, bl)
+    pos = [None] * n
+    for i, k in enumerate(ids):
+        if pos[k] is None:
+            pos[k] = mesh.positions[i]
+    adj = [[] for _ in range(n)]
+    for a, b in edges(mesh, ids):
+        d = M.dist(pos[a], pos[b])
+        adj[a].append((b, d))
+        adj[b].append((a, d))
+
+    def nearest(p):
+        return min(range(n), key=lambda k: M.dist(pos[k], p))
+
+    best = [None] * n            # (relative distance, chain)
+    walked = set()
+    for chain, (pts, _, _, total) in sorted(leg_paths.items()):
+        src, root = nearest(pts[-1]), nearest(pts[0])
+        dist = {src: 0.0}
+        heap = [(0.0, src)]
+        limit = math.inf
+        reach_root = None
+        while heap:
+            d, u = heapq.heappop(heap)
+            if d > dist.get(u, math.inf) or d > limit:
+                continue
+            if u == root and reach_root is None:
+                reach_root = d
+                limit = SURFACE_REACH * d
+            for v, e in adj[u]:
+                nd = d + e
+                if nd < dist.get(v, math.inf):
+                    dist[v] = nd
+                    heapq.heappush(heap, (nd, v))
+        if not reach_root or reach_root > WALK_MAX_RATIO * total:
+            # Foot and root not connected, or the surface between them is far
+            # longer than the leg (a claw or a fused part taken for a leg):
+            # use the bones for this one.
+            continue
+        walked.add(chain)
+        for k, d in dist.items():
+            if d <= limit:
+                g = d / reach_root
+                if best[k] is None or g < best[k][0]:
+                    best[k] = (g, chain)
+    out = []
+    for k in ids:
+        b = best[k]
+        out.append(None if b is None else (b[1], 1.0 - b[0]))
+    return out, walked
 
 
 def _nearest_leg(p, leg_paths):
