@@ -253,13 +253,33 @@ def _body_splits(mk, body_pts, placed, bl):
     if len(ys) >= 2 and ys[1] - ys[0] > SPLIT_GAP_BL * bl:
         out.append(ys[1] - 0.25 * (ys[1] - ys[0]))
     if ys[0] - y0 > SPLIT_HEAD_BL * bl:
-        out.append(y0 + 0.6 * (ys[0] - y0))
+        out.append(_neck(body_pts, y0, ys[0], bl, mk))
     return [((0.0, y, _mid_z(mk, y)), None) for y in out]
+
+
+def _neck(body_pts, y0, y_first, bl, mk):
+    """Where the head ends: behind its widest point, the first place the body
+    is clearly narrower (under 75% of the head's width), but in front of the
+    first leg pair (their coxae sit on the body behind the head). Without a
+    clear narrowing: 80% of the way to the first pair."""
+    n = 24
+    span = y_first - y0
+    width = [0.0] * n
+    for p in body_pts:
+        u = (p[1] - y0) / span
+        if 0.0 <= u < 1.0:
+            k = int(u * n)
+            width[k] = max(width[k], math.hypot(p[0], p[2] - _mid_z(mk, p[1])))
+    top = max(range(n), key=lambda k: width[k])
+    for k in range(top + 1, n):
+        if 0.0 < width[k] < 0.75 * width[top]:
+            return y0 + min(k / n, 0.92) * span
+    return y0 + 0.8 * span
 
 
 def _mid_z(mk, y):
     """Height of the body line at y (from the head, spine and tail markers)."""
-    pts = sorted((mk[k]["pos"] for k in ("mk_head", "mk_spine_1", "mk_spine_2", "mk_spine_3", "mk_tail") if k in mk),
+    pts = sorted((v["pos"] for k, v in mk.items() if k in ("mk_head", "mk_tail") or k.startswith("mk_spine_")),
                  key=lambda p: p[1])
     for a, b in zip(pts, pts[1:]):
         if a[1] <= y <= b[1]:
@@ -580,9 +600,22 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
         tmin, tmax = min(ts) - skin_w, max(ts) + skin_w
     bl = tmax - tmin
 
+    body_pts = [pos[v] for v in body_v]
+    body_ts = [M.dot(M.sub(p, c), y) for p in body_pts]
+
     def slab(t0, width=0.04):
         sel = [p for p, tt in zip(bp, ts) if abs(tt - t0) <= width * bl]
-        return tuple(sum(p[i] for p in sel) / len(sel) for i in range(3)) if sel else M.add(c, M.scale(y, t0))
+        if sel:
+            return tuple(sum(p[i] for p in sel) / len(sel) for i in range(3))
+        line_p = M.add(c, M.scale(y, t0))
+        # Too thin here for the deep core (a mantis's prothorax): take the
+        # height from the body's surface, staying on the midline (stray parts
+        # on one side would pull it off).
+        sel = [p for p, tt in zip(body_pts, body_ts) if abs(tt - t0) <= width * bl]
+        if not sel:
+            return line_p
+        hz = sorted(M.dot(M.sub(p, line_p), z) for p in sel)
+        return M.add(line_p, M.scale(z, 0.5 * (hz[0] + hz[-1])))
 
     def at_end(t_end, t_in):
         p = slab(t_in)                       # centered in the body near that end
@@ -602,7 +635,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
 
     put("mk_head", head_w, head_conf)
     put("mk_tail", tail_w, head_conf)
-    for k, f in ((1, 0.25), (2, 0.5), (3, 0.75)):
+    # Seven points along the body (every 1/8): a body line through only three
+    # cuts across a curved body (a mantis's prothorax rises to its head).
+    for k, f in ((1, 0.25), (2, 0.5), (3, 0.75), (4, 0.125), (5, 0.375), (6, 0.625), (7, 0.875)):
         put(f"mk_spine_{k}", slab(tmin + f * bl), head_conf)
     heights = [M.dot(M.sub(p, c), z) for p in bp]
     top = max(heights) + skin_w

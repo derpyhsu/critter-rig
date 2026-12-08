@@ -97,7 +97,16 @@ def _catmull_rom(points, samples_per_segment=40):
 
 
 def centerline(markers):
-    keys = ["mk_head", "mk_spine_1", "mk_spine_2", "mk_spine_3", "mk_tail"]
+    # Body points in order from head to tail (mk_spine_1..3 are the quarter
+    # points; legged analyses add mk_spine_4..7 at the eighths).
+    if "mk_head" in markers and "mk_tail" in markers:
+        h, t = markers["mk_head"], markers["mk_tail"]
+        ax = M.sub(t, h)
+        spine = sorted((k for k in markers if k.startswith("mk_spine_") and k[9:].isdigit()),
+                       key=lambda k: M.dot(M.sub(markers[k], h), ax))
+    else:
+        spine = []
+    keys = ["mk_head"] + spine + ["mk_tail"]
     pts = [tuple(markers[k]) for k in keys if k in markers]
     if len(pts) < 2 or "mk_head" not in markers or "mk_tail" not in markers:
         raise RigError("markers need at least mk_head and mk_tail")
@@ -173,6 +182,7 @@ def allocate(fins_present, thresholds, fin_bones=1):
 STANCE_MAX = 0.8   # a standing leg spans at most this share of its length
 FLAT_ANKLE = 0.08   # ankle this low (share of leg length) ...
 FLAT_SLOPE = 0.2    # ... and a last bone this level (rise / length): a flat foot
+SEGMENT_MIN = 0.09  # body segments at least this share of the body line
 RAISED_SHARE = 0.4  # a leg whose tip is higher than this share of its length is held up, not walked on
 
 
@@ -307,10 +317,23 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     # body's segment joints found by the analysis, most important first
     # (spec-v0.2-legs §6.5).
     su = [i / n_spine for i in range(n_spine)]
-    if legs and n_spine > 2 and len(splits) >= n_spine - 1:
-        cut = sorted(project(line, markers[k])[0] for k in splits[:n_spine - 1])
-        su = [0.0] + cut
-        notes.append(f"body split into {n_spine} segments at its joints (head, thorax, abdomen)")
+    if legs and n_spine > 2:
+        # Most important joints first; a joint closer than SEGMENT_MIN to an
+        # end of the body or to a joint already taken would make a sliver.
+        cut = []
+        for k in splits:
+            u = project(line, markers[k])[0]
+            if SEGMENT_MIN <= u <= 1.0 - SEGMENT_MIN and all(abs(u - v) >= SEGMENT_MIN for v in cut):
+                cut.append(u)
+            if len(cut) == n_spine - 1:
+                break
+        if len(cut) >= 2:
+            n_spine = len(cut) + 1
+            su = [0.0] + sorted(cut)
+            notes.append(f"body split into {n_spine} segments at its joints (head, thorax, abdomen)")
+        else:
+            n_spine = 2
+            su = [0.0, 0.5]
     spine_pts = [point_at(line, u) for u in su + [1.0]]
     for i in range(n_spine):
         rot = bone_frame(M.sub(spine_pts[i + 1], spine_pts[i]), up)
