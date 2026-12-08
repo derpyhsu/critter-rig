@@ -23,6 +23,7 @@ from .base import Delta, register_op
 PATTERNS = ("auto", "alternating_tetrapod", "metachronal")
 WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many pairs
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
+LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
 _MOVE = {"forward": (0.0, -1.0, 0.0), "back": (0.0, 1.0, 0.0),
          "left": (1.0, 0.0, 0.0), "right": (-1.0, 0.0, 0.0)}
@@ -211,7 +212,12 @@ def evaluate(ctx, p, frame):
     for chain in legs:
         x = p["cycles"] * t + phase_of(chain, p["pattern"], n_pairs)
         along, h = step(x, p["duty"])
-        up = (0.0, 0.0, p["lift"] * h)
+        # A step lifts the foot at most LIFT_SHARE of the leg's length: a
+        # centipede's legs are shorter than a spider's lift.
+        lift = p["lift"]
+        if chain in ctx.skeleton.reach:
+            lift = min(lift, LIFT_SHARE * ctx.skeleton.reach[chain][1])
+        up = (0.0, 0.0, lift * h)
         if d in _MOVE:
             shift = step_center(ctx.skeleton, chain, _MOVE[d], stride)
             slide = along * stride + shift
@@ -238,7 +244,10 @@ def evaluate(ctx, p, frame):
         else:
             root.rot[2] = (1.0 if d == "turn_left" else -1.0) * turn * progress
         out["root"] = root
-    if p["bob"] > 0:
+    many = n_pairs > MYRIAPOD_PAIRS and resolve_pattern(p["pattern"], n_pairs) == "metachronal"
+    if p["bob"] > 0 and not many:
+        # (A many-legged wave always has most feet down: the body glides.
+        # A bob per wave would buzz at 10 Hz.)
         # Lowest when a group has just taken the weight: twice per cycle for
         # the two-group tetrapod gait, n_pairs times for metachronal.
         pat = resolve_pattern(p["pattern"], n_pairs)
