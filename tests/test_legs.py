@@ -741,6 +741,18 @@ class RaisedLimbTest(unittest.TestCase):
         self.assertEqual(rig.skeleton.raised, {"leg_L1"})
         self.assertTrue(any("ride with the body" in n for n in rig.notes))
 
+    def test_a_lifted_walking_leg_still_walks(self):
+        """Only the front pair is held up for good: a crab's first walking
+        legs, held out level in the scan, still walk."""
+        th = pipeline.load_thresholds()
+        mesh, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        for part in ("knee", "tip"):
+            p = mk[f"mk_leg_L3_{part}"]
+            mk[f"mk_leg_L3_{part}"] = (p[0], p[1], p[2] + 0.6 * bl)
+        rig = rigmod.build(mk, th, 1, bl)
+        self.assertNotIn("leg_L3", rig.skeleton.raised)
+
     def test_a_held_marker_holds_a_low_limb(self):
         """A thick limb the analysis took out of the body (a whip scorpion's
         pedipalp) rests low but is held, not walked on; settle keeps it out

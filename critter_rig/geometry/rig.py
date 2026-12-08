@@ -412,7 +412,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         lengths[chain] = M.dist(a, b) / body_length
 
     # Limbs held up off the ground in the model (a crab's claws, a mantis's
-    # raptorial legs, a leg lifted in the scan) do not walk: they ride with
+    # raptorial legs) do not walk: they ride with
     # the body and stay out of the gait (spec-v0.2-legs §6.3).
     if leg_info:
         g = markers["mk_ground"][2] if "mk_ground" in markers else min(v["tip"][2] for v in leg_info.values())
@@ -420,7 +420,11 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             length = M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])
             # Held: up in the model, or a thick limb the analysis marked
             # (a whip scorpion's pedipalps rest low but are not walked on).
-            v["raised"] = v["tip"][2] - g > RAISED_SHARE * length or f"mk_{c}_held" in markers
+            # Only the front pair is held up for good (claws, raptorial legs,
+            # pedipalps); a walking leg lifted in the scan (a crab holding its
+            # first walking legs out level) still walks.
+            front = c.endswith("1") and not c[-2].isdigit()
+            v["raised"] = (front and v["tip"][2] - g > RAISED_SHARE * length) or f"mk_{c}_held" in markers
         up_legs = sorted(c for c, v in leg_info.items() if v["raised"])
         if up_legs and len(up_legs) < len(leg_info):
             notes.append("held off the ground in the model, ride with the body and do not walk: "

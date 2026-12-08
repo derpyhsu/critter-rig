@@ -472,7 +472,7 @@ def _unfork(legs, shorts, adj, pos):
     return out_legs, shorts
 
 
-def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
+def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True):
     """Body = balls around voxels at least t deep; legs = long groups of the
     vertices outside it. Returns (core, body cells, body vertices, legs,
     short groups) or None. Cells in `drop` (thick limbs found on a first
@@ -507,10 +507,21 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
     if drop:
         # Parts grown out of the thick limbs taken out of the body (a claw,
         # a pedipalp) are limbs, however short: they are held, not walked on.
+        base_ok = base
         near = _dilate(drop, solid, grid, t + 2)
+        parts = [[_center(k, grid) for k in b] for b in _blobs(drop, grid)]
+        cp = [_center(k, grid) for k in core]
         for g in groups:
             if sum(1 for v in g["v"] if vkey[v] in near) >= HELD_SHARE * len(g["v"]):
                 g["held"] = True
+                # The limb starts where its thick part meets the body, not
+                # where the thin end leaves it: run the line back to there.
+                start = g["line"][0]
+                part = min(parts, key=lambda ps: min(M.dist(q, start) for q in ps))
+                base = min(cp, key=lambda k: min(M.dist(q, k) for q in part))
+                if base_ok and M.dist(base, start) > grid.h:
+                    g["line"] = [base] + g["line"]
+                    g["length"] += M.dist(base, start)
     longest = max(g["length"] for g in groups)
     legs = [g for g in groups if g.get("held") or g["length"] >= LEG_MIN_FRACTION * longest]
     shorts = [g for g in groups if not g.get("held") and g["length"] < LEG_MIN_FRACTION * longest]
@@ -716,12 +727,17 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
     # above them and split again: thick legs (a real spider's femurs) would
     # otherwise count as body and the legs found would start at the knee.
     t = max(3, int(round(0.4 * dmax)))
-    split = _split(t, depth, solid, grid, vkey, adj, pos, _limbs)
+    # _limbs: cells of thick limbs to take out of the body, or (cells, False)
+    # when their lines must not be run back into the body (see _split).
+    limb_base = True
+    if isinstance(_limbs, tuple):
+        _limbs, limb_base = _limbs
+    split = _split(t, depth, solid, grid, vkey, adj, pos, _limbs, limb_base)
     if split is None:
         # A flat body (a huntsman spider) is only a few cells deep, so the
         # first threshold can leave no core at all or join the legs up:
         # try deeper ones and keep the one that finds the most legs.
-        tries = [(tt, _split(tt, depth, solid, grid, vkey, adj, pos, _limbs)) for tt in range(t + 1, dmax)]
+        tries = [(tt, _split(tt, depth, solid, grid, vkey, adj, pos, _limbs, limb_base)) for tt in range(t + 1, dmax)]
         tries = [(tt, sp) for tt, sp in tries if sp is not None]
         if not tries:
             return None
@@ -729,7 +745,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
     leg_depth = max((depth.get(vkey[v], 0) for g in split[3] if not g.get("held") for v in g["v"]), default=0)
     t2 = min(dmax - 1, max(t, leg_depth + 2))
     if t2 > t:
-        again = _split(t2, depth, solid, grid, vkey, adj, pos, _limbs)
+        again = _split(t2, depth, solid, grid, vkey, adj, pos, _limbs, limb_base)
         if again is not None and len(again[3]) >= max(MIN_LEGS, len(split[3])):
             t, split = t2, again
     core, body_cells, body_v, legs, shorts = split
@@ -831,7 +847,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
         # them than to the body are the limbs.
         out = _fused_limbs(core, depth, t, grid, x, c)
         if out:
-            again = analyze(mesh, up, _limbs=out, _res=res)
+            # Fused limbs keep their roots where they leave the body: run back
+            # into it, the root sits beside the next limb's and creases the skin.
+            again = analyze(mesh, up, _limbs=(out, False), _res=res)
             if again is not None and sum(1 for k in again.markers if k.endswith("_root")) > len(legs):
                 again.notes.append("a pair of thick parts joined to the body taken as limbs (pedipalps?)")
                 return again
