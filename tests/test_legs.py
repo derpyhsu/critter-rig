@@ -717,3 +717,26 @@ class RaisedLimbTest(unittest.TestCase):
         self.assertFalse(any(r["planted"] for r in ev.legs["leg_L1"]))
         # carried: the claw tip rises with the body
         self.assertGreater(ev.legs["leg_L1"][16]["tip"][2] - ev.legs["leg_L1"][0]["tip"][2], 0.03 * bl)
+
+
+class FlatFootTest(unittest.TestCase):
+    """A foot that lies flat is placed at the ankle and stays level (spec-v0.2-legs §6.4)."""
+
+    def test_flat_foot_is_planted_and_stays_level(self):
+        th = pipeline.load_thresholds()
+        _, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        g = mk["mk_ground"][2]
+        r, k, t = (mk[f"mk_leg_L2_{p}"] for p in ("root", "knee", "tip"))
+        # ankle on the ground 70% of the way out, foot lying flat to the tip
+        a = M.lerp(k, t, 0.7)
+        mk["mk_leg_L2_ankle"] = (a[0], a[1], g + 0.005 * bl)
+        mk["mk_leg_L2_tip"] = (t[0], t[1], g)
+        rig = rigmod.build(mk, th, 1, bl)
+        self.assertTrue(rig.legs["leg_L2"].get("flat"))
+        clip = _clip("bob", [{"op": "body_bob", "height": 0.05, "cycles": 1},
+                             {"op": "rotate", "target": "root", "axis": "yaw", "angle": 10,
+                              "at": [0, 14], "return": True, "return_at": [16, 30]}], 30, loop=False)
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        for row in ev.legs["leg_L2"]:
+            self.assertLess(M.dist(row["tip"], row["target"]) / bl, 1e-6)

@@ -105,18 +105,41 @@ def plant(ev, rig):
                     target = M.add(head, M.scale(M.sub(target, head), (hi_r if d > hi_r else lo_r) / d))
                     target_w = _to_world(root, target)
                     pulled = True
-            s = ik.two_bone(head, l1, l2, target, pole)
-            side = ik.knee_side(head, s.knee, s.tip) or pole
             upper, lower = LEG_SPLITS[len(idx)]
-            up_r, low_r = ik.leg_frames(head, s.knee, s.tip, side)
-            # Each group of bones (above / below the knee) turns as one rigid
-            # piece: a bone set along a bend keeps its angle to the others.
             g_up, g_low = leg.get("groups", (None, None))
-            frames = []
-            for k, i in enumerate(idx):
-                pose_r, rest_g = (up_r, g_up) if k < len(upper) else (low_r, g_low)
-                frames.append(pose_r if rest_g is None else
-                              M.mat3_mul(M.mat3_mul(pose_r, M.mat3_transpose(rest_g)), rig.joints[i].rot))
+            flat = leg.get("flat") and w <= 0.0
+            if flat:
+                # A flat foot: the last bone stays level and turns only with
+                # the body's heading; the IK places the ankle.
+                rr = root[1]
+                yaw = M.rot_z(math.atan2(rr[1][0], rr[0][0]))
+                toe_w = M.mat3_vec(yaw, M.sub(leg["tip"], leg["ankle"]))
+                ankle_t = _to_root(root, M.sub(target_w, toe_w))
+                l2a = M.dist(leg["knee"], leg["ankle"])
+                s = ik.two_bone(head, l1, l2a, ankle_t, pole)
+                side = ik.knee_side(head, s.knee, s.tip) or pole
+                up_r, shin_r = ik.leg_frames(head, s.knee, s.tip, side)
+                toe_r = M.mat3_mul(M.mat3_transpose(rr), M.mat3_mul(yaw, rig.joints[idx[-1]].rot))
+                frames = []
+                for k, i in enumerate(idx):
+                    if k < len(upper):
+                        frames.append(M.mat3_mul(M.mat3_mul(up_r, M.mat3_transpose(g_up)), rig.joints[i].rot))
+                    elif i != idx[-1]:
+                        frames.append(M.mat3_mul(M.mat3_mul(shin_r, M.mat3_transpose(leg["shin_rest"])),
+                                                 rig.joints[i].rot))
+                    else:
+                        frames.append(toe_r)
+            else:
+                s = ik.two_bone(head, l1, l2, target, pole)
+                side = ik.knee_side(head, s.knee, s.tip) or pole
+                up_r, low_r = ik.leg_frames(head, s.knee, s.tip, side)
+                # Each group of bones (above / below the knee) turns as one rigid
+                # piece: a bone set along a bend keeps its angle to the others.
+                frames = []
+                for k, i in enumerate(idx):
+                    pose_r, rest_g = (up_r, g_up) if k < len(upper) else (low_r, g_low)
+                    frames.append(pose_r if rest_g is None else
+                                  M.mat3_mul(M.mat3_mul(pose_r, M.mat3_transpose(rest_g)), rig.joints[i].rot))
             parent_w = r_parent
             for k, i in enumerate(idx):
                 local_r = M.mat3_mul(M.mat3_transpose(parent_w), frames[k])

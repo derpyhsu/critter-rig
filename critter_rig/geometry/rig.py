@@ -171,6 +171,8 @@ def allocate(fins_present, thresholds, fin_bones=1):
 
 
 STANCE_MAX = 0.8   # a standing leg spans at most this share of its length
+FLAT_ANKLE = 0.08   # ankle this low (share of leg length) ...
+FLAT_SLOPE = 0.2    # ... and a last bone this level (rise / length): a flat foot
 RAISED_SHARE = 0.4  # a leg whose tip is higher than this share of its length is held up, not walked on
 
 
@@ -329,6 +331,10 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             lengths[chain] = total / body_length
             leg_info[chain] = {"root": root, "knee": knee, "tip": tip, "side": side,
                                "groups": (upper_rot, lower_rot)}
+            ankle = markers.get(f"mk_{chain}_ankle")
+            if ankle is not None and len(LEG_SPLITS[leg_bones][1]) == 2:
+                leg_info[chain]["ankle"] = ankle
+                leg_info[chain]["shin_rest"] = ik.leg_frames(root, knee, ankle, side)[1]
             continue
         n = fins[chain]
         if chain == "tail_fin":
@@ -364,9 +370,33 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         elif up_legs:
             for v in leg_info.values():
                 v["raised"] = False          # every foot up: the scan floats, they all walk
+    # Feet that lie flat on the ground (a mantis's tarsus): the ankle is on
+    # the ground and the last bone runs level from it to the tip. The IK
+    # places the ankle and keeps that bone level, like a foot (§6.4).
+    if leg_info:
+        g = markers["mk_ground"][2] if "mk_ground" in markers else min(v["tip"][2] for v in leg_info.values())
+        flat = []
+        for c, v in leg_info.items():
+            a = v.get("ankle")
+            if a is None or v.get("raised"):
+                continue
+            length = M.dist(v["root"], v["knee"]) + M.dist(v["knee"], a) + M.dist(a, v["tip"])
+            toe = M.dist(a, v["tip"])
+            if a[2] - g <= FLAT_ANKLE * length and toe > 0 and abs(a[2] - v["tip"][2]) <= FLAT_SLOPE * toe:
+                v["flat"] = True
+                flat.append(c)
+        if flat:
+            notes.append("feet lie flat on the ground, placed at the ankle: " + ", ".join(sorted(flat)))
     stance_notes = []
     for c, v in sorted(leg_info.items()):
-        v["stance"] = v["tip"] if v.get("raised") else _stance(v)
+        if v.get("raised"):
+            v["stance"] = v["tip"]
+        elif v.get("flat"):
+            # the leg that has to bend ends at the ankle; the foot rides along
+            toe = M.sub(v["tip"], v["ankle"])
+            v["stance"] = M.add(_stance(dict(v, tip=v["ankle"])), toe)
+        else:
+            v["stance"] = _stance(v)
         moved = M.dist(v["stance"], v["tip"]) / body_length
         if moved > 1e-6:
             stance_notes.append(f"{c} {moved:.3f}")
@@ -374,10 +404,14 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         notes.append("legs nearly straight in the model: feet stand closer in so the knees can bend "
                      "(BL): " + ", ".join(stance_notes))
     feet = {c: M.scale(v["stance"], 1.0 / body_length) for c, v in leg_info.items()}
-    reach = {c: (M.scale(v["root"], 1.0 / body_length),
-                 (M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])) / body_length,
-                 abs(M.dist(v["root"], v["knee"]) - M.dist(v["knee"], v["tip"])) / body_length)
-             for c, v in leg_info.items()}
+    def _reach(v):
+        # A flat foot's tip is the ankle plus a fixed foot: reach from a root
+        # shifted by the foot, with the leg ending at the ankle.
+        end = v["ankle"] if v.get("flat") else v["tip"]
+        root = M.add(v["root"], M.sub(v["tip"], end))
+        l1, l2 = M.dist(v["root"], v["knee"]), M.dist(v["knee"], end)
+        return (M.scale(root, 1.0 / body_length), (l1 + l2) / body_length, abs(l1 - l2) / body_length)
+    reach = {c: _reach(v) for c, v in leg_info.items()}
     skeleton = Skeleton(chains, lengths, feet, reach,
                         raised={c for c, v in leg_info.items() if v.get("raised")})
     # Joint order must match the skeleton's bone order so names, indices and
