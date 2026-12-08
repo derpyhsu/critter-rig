@@ -323,6 +323,7 @@ def _sample_z(root, placed, binds):
     return _to_world(root, p)[2]
 
 
+SETTLE_HOVER = 0.01     # BL: a resting creature is never held further than this above its contact point
 SETTLE_SMOOTH = 2    # frames: the correction is averaged over +-this many frames
 
 
@@ -347,7 +348,7 @@ def settle(ev, rig, samples):
     air = bool(ev.clip.get("airborne"))
     root_name = next(j.name for j in rig.joints if j.parent is None)
     solved = pose._solve(ev, rig)
-    want, need = [], []
+    want, need, resting = [], [], []
     for f, (local, placed) in enumerate(solved):
         root = _root_xf(local[0])
         low_body = min(_sample_z(root, placed, b) for _, b in samples)
@@ -359,7 +360,8 @@ def settle(ev, rig, samples):
         if held:
             lift = max(lift, g - min(min(r["tip"][2], r["knee"][2]) for r in held))
         dz = lift
-        if not air and not any(r["planted"] for r in rows):
+        resting.append(not air and not any(r["planted"] for r in rows))
+        if resting[-1]:
             low = min([low_body] + [min(r["tip"][2], r["knee"][2]) for r in rows])
             dz = max(g - low, floor - low_body)
         want.append(dz)
@@ -385,7 +387,12 @@ def settle(ev, rig, samples):
         else:
             lo, hi = max(0, f - SETTLE_SMOOTH), min(n, f + SETTLE_SMOOTH + 1)
             avg = sum(want[lo:hi]) / (hi - lo)
-        done.append(max(avg, need[f]))
+        d = max(avg, need[f])
+        if resting[f]:
+            # Resting on its back or side: smoothing may lag a fast roll,
+            # but never leave it hovering over its contact point.
+            d = min(d, need[f] + SETTLE_HOVER * bl)
+        done.append(d)
     if loop:
         done[-1] = done[0]
     ev.settled = [dz / bl for dz in done]      # BL, per frame: checks.root_policy discounts it

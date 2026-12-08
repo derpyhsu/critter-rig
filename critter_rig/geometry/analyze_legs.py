@@ -205,6 +205,41 @@ def _geodesic(sources, members, adj, pos):
     return dist
 
 
+FORK_SHARE = 0.4    # a side branch this long (x the limb's reach) is a second limb fused to the first...
+FORK_NEAR = 0.25    # ...when it parts from it this close to the body (a pincer's fingers part far out)
+FORK_MIN = 0.1      # only groups at least this long (x the model's size) are looked at
+
+
+def _forks(comp, roots, dist, adj, pos):
+    """Split a group that is two limbs touching (a crab's back legs pressed
+    together): a second far end whose way back joins the first limb's only
+    after FORK_SHARE of its reach is a limb of its own. A pincer's fingers
+    are shorter. Returns [(vertices, distance from root)]."""
+    reach = [v for v in comp if v in dist]
+    if not reach:
+        return [(comp, dist)]
+    tip1 = max(reach, key=lambda v: dist[v])
+    far = dist[tip1]
+    members = set(comp)
+    d1 = _geodesic([tip1], members, adj, pos)
+    # detour through v on the way root -> tip1: twice v's distance from the fork
+    tip2 = max(reach, key=lambda v: dist[v] + d1.get(v, 0.0) - far)
+    branch = 0.5 * (dist[tip2] + d1.get(tip2, 0.0) - far)
+    fork_at = dist[tip2] - branch
+    if branch < FORK_SHARE * far or fork_at > FORK_NEAR * far:
+        return [(comp, dist)]
+    d2 = _geodesic([tip2], members, adj, pos)
+    a = [v for v in comp if d1.get(v, math.inf) <= d2.get(v, math.inf)]
+    b = [v for v in comp if d1.get(v, math.inf) > d2.get(v, math.inf)]
+    out = []
+    for part in (a, b):
+        ps = set(part)
+        src = [v for v in part if v in roots] or [v for v in part if any(w in members and w not in ps for w in adj[v])]
+        if src:
+            out.append((part, _geodesic(src, ps, adj, pos)))
+    return out or [(comp, dist)]
+
+
 def _centerline(comp, dist, pos, n=24):
     """Leg centerline: mean position of vertices in n bins of distance from the root."""
     far = max(dist[v] for v in comp if v in dist)
@@ -409,6 +444,34 @@ def _dilate(cells, allowed, grid, steps):
     return out
 
 
+def _unfork(legs, shorts, adj, pos):
+    """Split leg-length groups of the chosen split that are two legs pressed
+    together (_forks); both halves must be leg-length. Returns (legs, shorts)."""
+    groups = legs + shorts
+    if not groups:
+        return legs, shorts
+    longest = max(g["length"] for g in groups)
+    size = max(max(p[i] for p in pos) - min(p[i] for p in pos) for i in range(3))
+    out_legs = []
+    for g in legs:
+        reach = max(g["dist"].values()) if g.get("dist") else 0.0   # along the mesh
+        if g.get("held") or reach < FORK_MIN * size:
+            out_legs.append(g)
+            continue
+        made = []
+        parts = _forks(g["v"], g["roots"], g["dist"], adj, pos)
+        if len(parts) > 1:
+            for part, pdist in parts:
+                line, length = _centerline(part, pdist, pos)
+                if len(line) >= 4:
+                    made.append({"v": part, "line": line, "length": length})
+        if len(made) == 2 and all(m["length"] >= LEG_MIN_FRACTION * longest for m in made):
+            out_legs.extend(made)
+        else:
+            out_legs.append(g)
+    return out_legs, shorts
+
+
 def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
     """Body = balls around voxels at least t deep; legs = long groups of the
     vertices outside it. Returns (core, body cells, body vertices, legs,
@@ -438,7 +501,7 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
         line, length = _centerline(comp, dist, pos)
         if len(line) < 4:
             continue
-        groups.append({"v": comp, "line": line, "length": length})
+        groups.append({"v": comp, "line": line, "length": length, "roots": roots, "dist": dist})
     if not groups:
         return None
     if drop:
@@ -591,6 +654,31 @@ def _fused_limbs(core, depth, t, grid, x, c):
     return {k for k, tag in owner.items() if tag == 1}
 
 
+# --- head cue from held limbs ---------------------------------------------------------
+
+HELD_UP = 0.4        # a leg whose tip is this share of its length above the lowest tip is held up
+HELD_CUE_AT = 0.15   # held limbs this far from the middle (x the half-length) mark an end
+
+
+def _held_cue(legs, c, A, U, half_len):
+    """Mean position along A (x the half-length) of the tips of the limbs held up off the
+    ground (claws, raptorial legs) or taken out of the body as limbs, when
+    there are some, fewer than the walking legs, and all on one side of the
+    middle; else None."""
+    if not legs:
+        return None
+    ground = min(M.dot(g["line"][-1], U) for g in legs)
+    held = [g for g in legs if g.get("held") or M.dot(g["line"][-1], U) - ground > HELD_UP * g["length"]]
+    if not held or 2 * len(held) >= len(legs):
+        return None
+    # By the tips: held limbs reach forward (a crab's claws grow from the
+    # front corners, and the analysis may root one far out at its elbow).
+    a = [M.dot(M.sub(g["line"][-1], c), A) / half_len for g in held]
+    if all(v < -HELD_CUE_AT for v in a) or all(v > HELD_CUE_AT for v in a):
+        return sum(a) / len(a)
+    return None
+
+
 # --- main ----------------------------------------------------------------------------
 
 END_SIDE_BL = 0.05    # a body end further than this to the side of the body next to it is pulled in
@@ -645,9 +733,15 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
         if again is not None and len(again[3]) >= max(MIN_LEGS, len(split[3])):
             t, split = t2, again
     core, body_cells, body_v, legs, shorts = split
+    n_before = len(legs)
+    legs, shorts = _unfork(legs, shorts, adj, pos)
+    if len(legs) > n_before:
+        notes_fork = [f"{len(legs) - n_before} pair(s) of legs pressed together split apart"]
+    else:
+        notes_fork = []
     short = len(shorts)
 
-    notes = []
+    notes = list(notes_fork)
     # Body axis from the core only (the thick parts: legs never reach that
     # deep), PCA across the up axis. Body vertices near the legs would tilt it.
     bp = [_center(k, grid) for k in sorted(core)]
@@ -675,6 +769,13 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             A = M.scale(A, -1.0)
         head_conf = 0.85
         notes.append(f"head: the end with the {len(cue)} short appendages")
+    elif _held_cue(legs, c, A, U, half_len) is not None:
+        # Claws, pedipalps and raptorial legs are held up in front: the end
+        # they grow from is the head.
+        if _held_cue(legs, c, A, U, half_len) > 0:
+            A = M.scale(A, -1.0)
+        head_conf = 0.85
+        notes.append("head: the end with the limbs held up (claws?)")
     else:
         along = [M.dot(M.sub(g["line"][0], c), A) for g in legs]
         front_votes = sum(1 for a in along if a < 0)
@@ -887,7 +988,10 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
     if promoted:
         notes.append(f"{promoted} short part(s) taken as legs to match the other side "
                      f"(legs hidden under the body or against each other?): check them")
-    sides = {s: sorted([p for p in placed if p["side"] == s], key=lambda p: p["root"][1]) for s in "LR"}
+    # Front to back; limbs taken out of the body (claws, pedipalps) are the
+    # first pair, even when their root sits far out at the elbow.
+    sides = {s: sorted([p for p in placed if p["side"] == s], key=lambda p: (not p["held"], p["root"][1]))
+             for s in "LR"}
     n_l, n_r = len(sides["L"]), len(sides["R"])
     base = 0.9 if n_l == n_r else 0.5
     if n_l != n_r:
