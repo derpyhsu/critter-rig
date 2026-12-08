@@ -248,6 +248,9 @@ def _smooth(raw, mesh, bl, radius_bl):
 MIN_STEP = 0.1     # weight steps smaller than this do not show as a crease
 
 
+LEG_REF = 0.25   # BL: legs shorter than this are judged at this scale (gradient)
+
+
 def gradient(mesh, weights, body_length, rig=None):
     """Steepest weight change along any edge, per body length, and where.
     1/value is the shortest distance (in BL) over which a bone's influence
@@ -282,6 +285,17 @@ def gradient(mesh, weights, body_length, rig=None):
         if j < MIN_STEP:
             continue          # too small to show, however short the edge
         g = j / length
+        # Where a tiny leg (a centipede's, a twentieth of the body) meets the
+        # body the blend spans a share of that leg: judge it at LEG_REF scale.
+        if chain_of is not None and getattr(rig, "legs", None):
+            near = {chain_of[k] for w in (wa, wb) for k, x in w.items() if x >= MIN_STEP}
+            spans = []
+            for leg in near:
+                if leg in rig.legs:
+                    v = rig.legs[leg]
+                    spans.append((M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])) / (body_length or 1.0))
+            if spans:
+                g /= max(1.0, LEG_REF / max(min(spans), 1e-9))
         if g > worst:
             worst, where = g, va
     return worst, where

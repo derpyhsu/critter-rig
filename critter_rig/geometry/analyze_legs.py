@@ -32,7 +32,10 @@ MIN_LEGS = 6
 LEG_MIN_FRACTION = 0.45  # a group shorter than this x the longest is not a leg
 PAIR_MIN_FRACTION = 0.3  # ...but to complete a pair, a group this long still counts
 SIDE_MIN_FRACTION = 0.15  # ...and to even up the two sides
-MIDLINE_BL = 0.12        # a "leg" that never leaves this band around the midline is a horn or tail
+MIDLINE_BL = 0.12        # a "leg" that never leaves this band around the midline is a horn or tail...
+CURVED_BL = 0.04         # a long body (CURVED_LONG x its half-width) whose midline strays
+CURVED_LONG = 8          # this far from the frame's is curved (a centipede lying in an S)
+MIDLINE_SIDE = 1.2       # ...nor gets further out than this times the body's half-width beside it
 THIN_DEPTH = 6           # a body fewer voxels deep than this is looked at again on a finer grid...
 THIN_TARGET = 8          # ...fine enough for it to be about this deep
 
@@ -389,7 +392,7 @@ def _bend(points, lo, hi, bl):
     return best
 
 
-def _attach(exit_, core, skin_w, half_width):
+def _attach(exit_, core, skin_w, half_width, mid_x=lambda y: 0.0):
     """Where a leg is hinged on the body: on the surface of the body core
     (core + its skin) facing the point where the leg leaves the body, but not
     further out than 85% of the body's half-width there."""
@@ -398,8 +401,9 @@ def _attach(exit_, core, skin_w, half_width):
     n = M.norm(d)
     root = exit_ if n <= skin_w else M.add(k, M.scale(d, skin_w / n))
     hw = half_width(root[1])
-    if hw > 0 and abs(root[0]) > 0.85 * hw:
-        root = (math.copysign(0.85 * hw, root[0]), root[1], root[2])
+    m = mid_x(root[1])
+    if hw > 0 and abs(root[0] - m) > 0.85 * hw:
+        root = (m + math.copysign(0.85 * hw, root[0] - m), root[1], root[2])
     return root
 
 
@@ -427,6 +431,9 @@ def _blobs(cells, grid):
     return sorted(out, key=len, reverse=True)
 
 
+MANY_LEGS = 16        # this many groups at least MANY_MIN of the longest: a many-legged body...
+MANY_LONG = 2.0       # ...and parts over this times that median are feelers or trailing legs
+MANY_MIN = 0.3        # ...whose legs are measured against their own median length
 GIANT_PAIR = 0.6      # a pair of legs this much longer than everything else (x their length)...
 FEELER_THIN = 0.5     # a part this much thinner than the legs (median radius) is a feeler
 SPECK_GAP = 4         # voxels: a speck at least this far from the body is on a limb
@@ -557,7 +564,20 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True, specks=F
     longest = max(g["length"] for g in groups)
     legs = [g for g in groups if g.get("held") or g["length"] >= LEG_MIN_FRACTION * longest]
     shorts = [g for g in groups if not g.get("held") and g["length"] < LEG_MIN_FRACTION * longest]
-    if len(legs) == 2 and shorts and max(g["length"] for g in shorts) < GIANT_PAIR * longest:
+    cand = [g for g in groups if g["length"] >= MANY_MIN * longest]
+    if len(cand) >= MANY_LEGS:
+        # Many short legs (a centipede): next to its long feelers and last
+        # pair the legs look short. Measure them against their own median,
+        # leaving out feelers (much thinner than the legs).
+        # Much longer than the median leg: the feelers in front and the
+        # trailing last pair; they do not walk, so they ride with the body.
+        mid = sorted(g["length"] for g in cand)[len(cand) // 2]
+        cand = [g for g in groups if g.get("held") or LEG_MIN_FRACTION * mid <= g["length"] <= MANY_LONG * mid]
+        thick = {id(g): _thickness(g, pos) for g in cand}
+        tmid = sorted(thick.values())[len(thick) // 2]
+        legs = [g for g in cand if thick[id(g)] >= FEELER_THIN * tmid]
+        shorts = [g for g in groups if all(g is not c for c in legs)]
+    elif len(legs) == 2 and shorts and max(g["length"] for g in shorts) < GIANT_PAIR * longest:
         # One giant pair (a grasshopper's jumping legs, twice as long as the
         # rest) makes the other legs look short: measure them against the
         # longest of the rest, leaving out feelers (antennae), much thinner.
@@ -986,9 +1006,28 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
     body_c = [to(p) for p in bp]
     n_bins = 40
 
+    def _bin(yy):
+        return min(n_bins - 1, max(0, int((yy / bl + 0.5) * n_bins)))
+    bins = [[] for _ in range(n_bins)]
+    for q in body_c:
+        bins[_bin(q[1])].append(q[0])
+    # The body's own midline beside each point: a long body lying curved (a
+    # centipede) leaves the straight y axis.
+    mids = [sorted(b)[len(b) // 2] if b else None for b in bins]
+    width = max((abs(q[0]) for q in body_c), default=0.0)
+    if max((abs(m) for m in mids if m is not None), default=0.0) < CURVED_BL * bl or bl < CURVED_LONG * width:
+        mids = [0.0] * n_bins            # straight or not long: keep the frame's midline exactly
+
+    def mid_x(yy):
+        k = _bin(yy)
+        for d in range(n_bins):
+            for j in (k - d, k + d):
+                if 0 <= j < n_bins and mids[j] is not None:
+                    return mids[j]
+        return 0.0
+
     def half_width(yy):
-        k = min(n_bins - 1, max(0, int((yy / bl + 0.5) * n_bins)))
-        xs = [abs(q[0]) for q in body_c if min(n_bins - 1, max(0, int((q[1] / bl + 0.5) * n_bins))) == k]
+        xs = [abs(x0 - mid_x(yy)) for x0 in bins[_bin(yy)]]
         return (max(xs) + skin_w) if xs else 0.0
 
     # Legs: side by the root's x, numbered front (most -y) to back.
@@ -1001,7 +1040,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
         hi_i = max(lo_i + 1, int(0.8 * len(line)))
         k_i = max(range(lo_i, hi_i), key=lambda i: line[i][2])
         knee = line[k_i]
-        root = _attach(exit_, body_c, skin_w, half_width)
+        root = _attach(exit_, body_c, skin_w, half_width, mid_x)
         l1, l2 = M.dist(root, knee), M.dist(knee, tip)
         # Where the leg really bends between its joints: real legs arch, and
         # a bone straight from knee to tip cuts across the arch, off the leg.
@@ -1024,13 +1063,17 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             k = M.lerp(root, tip, 0.4)
             knee = (k[0], k[1], k[2] + 0.15 * span)
             ankle = hip = None
-        return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > 0 else "R", "line": line,
+        return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > mid_x(root[1]) else "R", "line": line,
                 "ankle": ankle, "hip": hip, "held": bool(g.get("held"))}
 
     placed, midline = [], 0
     for g in legs:
         line = [to(p) for p in g["line"]]
-        if len(legs) - midline > MIN_LEGS and max(abs(q[0]) for q in line) < MIDLINE_BL * bl:
+        # On the midline: within MIDLINE_BL of it and not out past the body's
+        # side (a centipede's legs are short next to its long body, but they
+        # leave its sides).
+        band = min(MIDLINE_BL * bl, MIDLINE_SIDE * max(half_width(q[1]) for q in line))
+        if len(legs) - midline > MIN_LEGS and max(abs(q[0] - mid_x(q[1])) for q in line) < band:
             midline += 1
             continue
         placed.append(place(g))
@@ -1092,8 +1135,6 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
     # all at one height, and no foot may start below the ground.
     ground = min(p["tip"][2] for p in placed)
     mk["mk_ground"] = {"pos": (0.0, 0.0, ground), "confidence": up_conf, "confirmed": False}
-    if max(n_l, n_r) > 5:
-        notes.append(f"{max(n_l, n_r)} legs on one side: more than the template's 5 pairs")
     notes.insert(0, f"legged: {len(placed)} legs found ({n_l} left, {n_r} right)"
                     + (f", {len(shorts)} short appendages skipped (pedipalps, spinnerets...)" if shorts else ""))
     for k, sp in enumerate(_body_splits(mk, [to(pos[v]) for v in body_v], placed, bl), start=1):

@@ -479,11 +479,12 @@
               },
               "pattern": {
                 "enum": [
+                  "auto",
                   "alternating_tetrapod",
                   "metachronal"
                 ],
-                "description": "alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. metachronal: a wave of steps from the back leg to the front, sides half a cycle apart.",
-                "default": "alternating_tetrapod"
+                "description": "alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. metachronal: a wave of steps from the back leg to the front, sides half a cycle apart (on a long body several waves, one every 12 pairs). auto: tetrapod up to 6 pairs, metachronal for more (a centipede).",
+                "default": "auto"
               },
               "direction": {
                 "enum": [

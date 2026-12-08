@@ -171,8 +171,7 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
         ev = evaluate(c, rig.skeleton)
         settled = 0.0
         if rig.legs:
-            legs.plant(ev, rig)
-            settled = legs.settle(ev, rig, body)
+            _, settled = legs.fit_body(ev, rig, body)
         full = pose.channels(ev, rig)
         reduced = pose.channels(ev, rig, reduce)
         err, kept, total = _reduction_stats(full, reduced)
@@ -189,7 +188,9 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
         infos.append({"name": ev.clip["name"], "frames": ev.clip["frames"], "fps": ev.clip["fps"],
                       "loop": ev.clip["loop"], "digest": ev.digest(),
                       "skipped": [f"{op} -> {t}" for _, op, t in ev.skipped], "checks": res,
-                      "keys": kept, **({"settled_bl": round(settled, 4)} if settled > 1e-6 else {}), **({"travel": legs.travel(ev)} if rig.legs and legs.travel(ev) else {})})
+                      "keys": kept, **({"settled_bl": round(settled, 4)} if settled > 1e-6 else {}),
+                      **({"body_fitted": f"body motion x{ev.body_fit} (the legs cannot reach further)"}
+                         if getattr(ev, "body_fit", 1.0) < 1.0 else {}), **({"travel": legs.travel(ev)} if rig.legs and legs.travel(ev) else {})})
         out_clips.append((ev.clip["name"], reduced, full))
     out_clips = _pad_channels(out_clips, rig)
     rig_checks = {"bone_count": checks.bone_count(rig, th),

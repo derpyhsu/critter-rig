@@ -20,7 +20,9 @@ from .. import mathutil as M
 from .. import params as P
 from .base import Delta, register_op
 
-PATTERNS = ("alternating_tetrapod", "metachronal")
+PATTERNS = ("auto", "alternating_tetrapod", "metachronal")
+WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many pairs
+MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
 _MOVE = {"forward": (0.0, -1.0, 0.0), "back": (0.0, 1.0, 0.0),
          "left": (1.0, 0.0, 0.0), "right": (-1.0, 0.0, 0.0)}
@@ -29,9 +31,11 @@ PARAMS = [
     P.target("legs", P.LEG_TARGETS),
     P.Param("cycles", "integer", required=True, minimum=1, maximum=64,
             doc="Whole step cycles in the clip; every leg steps once per cycle."),
-    P.Param("pattern", "enum", default="alternating_tetrapod", values=PATTERNS,
+    P.Param("pattern", "enum", default="auto", values=PATTERNS,
             doc="alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. "
-                "metachronal: a wave of steps from the back leg to the front, sides half a cycle apart."),
+                "metachronal: a wave of steps from the back leg to the front, sides half a cycle apart "
+                "(on a long body several waves, one every 12 pairs). "
+                "auto: tetrapod up to 6 pairs, metachronal for more (a centipede)."),
     P.Param("direction", "enum", default="forward", values=DIRECTIONS,
             doc="Which way the body travels. in_place clips: the engine moves the object "
                 "(speed in the report); free clips: the root moves."),
@@ -133,12 +137,23 @@ def fitted_turn(skeleton, chains, turn_deg, duty):
     return best
 
 
+def resolve_pattern(pattern, n_pairs):
+    """auto: the two-group tetrapod gait for up to MYRIAPOD_PAIRS pairs of
+    legs, a metachronal wave for more (adjacent legs of a centipede stepping
+    in opposite groups would cross)."""
+    if pattern == "auto":
+        return "alternating_tetrapod" if n_pairs <= MYRIAPOD_PAIRS else "metachronal"
+    return pattern
+
+
 def phase_of(chain, pattern, n_pairs):
     """Where in the cycle a leg starts, 0..1."""
     side, k = chain[4], int(chain[5:])
+    pattern = resolve_pattern(pattern, n_pairs)
     if pattern == "alternating_tetrapod":
         return 0.0 if (side == "L") == (k % 2 == 1) else 0.5
-    return ((n_pairs - k) / n_pairs + (0.5 if side == "R" else 0.0)) % 1.0
+    wave = min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs
+    return ((n_pairs - k) / wave + (0.5 if side == "R" else 0.0)) % 1.0
 
 
 def step(x, duty):
@@ -226,7 +241,8 @@ def evaluate(ctx, p, frame):
     if p["bob"] > 0:
         # Lowest when a group has just taken the weight: twice per cycle for
         # the two-group tetrapod gait, n_pairs times for metachronal.
-        k = 2 if p["pattern"] == "alternating_tetrapod" else n_pairs
+        pat = resolve_pattern(p["pattern"], n_pairs)
+        k = 2 if pat == "alternating_tetrapod" else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs
         r = root or Delta()
         r.loc[2] = -p["bob"] * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
         out["root"] = r

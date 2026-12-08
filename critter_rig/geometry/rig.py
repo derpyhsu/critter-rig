@@ -13,13 +13,14 @@ from ..core import mathutil as M
 from ..core.ops.base import Skeleton
 
 FIN_CHAINS = ("fin_L", "fin_R", "fin_D", "fin_V")
-INSECT_LEGS = 6        # more legs than this: an arachnid or crab, two body parts
+INSECT_LEGS = 6        # more legs than this: an arachnid or crab, two body parts...
+MYRIAPOD_LEGS = 12     # ...more than this: a centipede or millipede, many even body bones
 LEGGED_DEFAULT = {"max": None, "spine_max": 2, "spine_min": 1, "leg_bones": 3}
 DEFAULT_THRESHOLDS = {
     "bones": {"max": 16, "spine_max": 10, "spine_min": 5, "fin_max_per_chain": 3,
               "legged": dict(LEGGED_DEFAULT)},
 }
-_LEG_MARKER = re.compile(r"^mk_(leg_[LR][1-9])_root$")
+_LEG_MARKER = re.compile(r"^mk_(leg_[LR][1-9][0-9]*)_root$")
 # How a leg's bones split its two parts (root->knee, knee->tip), by bone count
 # (spec-v0.2-legs §6.1). The knee is always a joint.
 LEG_SPLITS = {2: ((1.0,), (1.0,)), 3: ((1.0,), (0.65, 0.35)), 4: ((0.3, 0.7), (0.65, 0.35))}
@@ -237,7 +238,12 @@ def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
     # More than two body bones only where the analysis found that many body
     # segments (a mantis: head, prothorax, thorax, abdomen).
     spine_up = min(lb.get("spine_segments_max", lb["spine_max"]), 1 + n_splits)
-    if n_legs > INSECT_LEGS:
+    myriapod = n_legs > MYRIAPOD_LEGS
+    if myriapod:
+        # A centipede: a long body of many like segments that bends all
+        # along. Evenly spaced bones, as many as the profile gives.
+        spine = spine_up = lb.get("spine_myriapod", 8)
+    elif n_legs > INSECT_LEGS:
         # Spiders, scorpions and crabs have two body parts (prosoma and
         # abdomen): the extra cuts the analysis offers (a "neck" ahead of
         # the first pair) are not joints on them.
@@ -260,7 +266,7 @@ def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
             notes.append(f"{small} merged into the body (no own bone) to fit the bone budget")
     while over() and spine > lb["spine_min"]:
         spine -= 1
-    if spine < min(lb["spine_max"], 2):
+    if not myriapod and spine < min(lb["spine_max"], 2):
         notes.append(f"body cut to {spine} bones to fit the bone budget")
     while spine >= 2 and spine < spine_up and (cap is None or total() < cap):
         spine += 1
@@ -333,7 +339,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     # body's segment joints found by the analysis, most important first
     # (spec-v0.2-legs §6.5).
     su = [i / n_spine for i in range(n_spine)]
-    if legs and n_spine > 2:
+    if legs and n_spine > 2 and len(legs) <= MYRIAPOD_LEGS:
         # Most important joints first; a joint closer than SEGMENT_MIN to an
         # end of the body or to a joint already taken would make a sliver.
         cut = []

@@ -265,19 +265,28 @@ def leg_cross(ev, rig, th):
     """Neighbouring feet on one side must not come too close (legs tangled)."""
     bl = rig.body_length
     limit = th["legs"].get("leg_cross_bl", 0.02)
-    worst, where = math.inf, ""
+    # Measured against how far apart the feet stand at rest: a centipede's
+    # feet stand closer than leg_cross_bl to begin with. Feet may not come
+    # closer than that limit, or than half their rest spacing if that is less.
+    worst, where, worst_lim = math.inf, "", limit
     for chain in sorted(ev.legs):
         nxt = f"leg_{chain[4]}{int(chain[5:]) + 1}"
         if nxt not in ev.legs:
             continue
+        lim = limit
+        feet = rig.skeleton.feet          # where the feet stand (BL)
+        if chain in feet and nxt in feet:
+            lim = min(limit, CROSS_REST * M.dist(feet[chain], feet[nxt]))
         for f, (a, b) in enumerate(zip(ev.legs[chain], ev.legs[nxt])):
             d = M.dist(a["tip"], b["tip"]) / bl
-            if d < worst:
-                worst, where = d, f"{chain}/{nxt[4:]} @ {f}"
+            if d / lim < worst / worst_lim:
+                worst, where, worst_lim = d, f"{chain}/{nxt[4:]} @ {f}", lim
     if worst is math.inf:
         return {"ok": True, "value": "no neighbouring legs"}
-    return {"ok": worst >= limit, "value": f"closest {worst:.3f} / {limit} BL ({where})"}
+    return {"ok": worst >= worst_lim, "value": f"closest {worst:.3f} / {worst_lim:.3f} BL ({where})"}
 
+
+CROSS_REST = 0.5     # neighbouring feet keep at least this share of their rest spacing
 
 BODY_SAMPLES = 400
 
@@ -325,6 +334,45 @@ def _sample_z(root, placed, binds):
 
 SETTLE_HOVER = 0.01     # BL: a resting creature is never held further than this above its contact point
 SETTLE_SMOOTH = 2    # frames: the correction is averaged over +-this many frames
+
+
+BODY_FIT_STEPS = (1.0, 0.8, 0.65, 0.5, 0.4, 0.3, 0.2, 0.14, 0.1, 0.07, 0.05, 0.035, 0.025)
+
+
+def fit_body(ev, rig, body=None):
+    """Scale the body's own motion (root and body bones) down until every
+    standing foot stays within reach: a centipede's legs are a twentieth of
+    its body, too short to keep their footing under a lunge or a bob sized
+    for a spider. Like the gait's fitted stride, the clip asks and the legs
+    decide. Clips that walk (their stride is fitted already) or jump are left
+    alone. Plants and settles the legs; returns (scale used, settled lift)."""
+    ops = {t["op"] for t in ev.clip.get("tracks", [])}
+    if "gait" in ops or ev.clip.get("airborne"):
+        plant(ev, rig)
+        ev.body_fit = 1.0
+        return 1.0, settle(ev, rig, body)
+    legs = {rig.joints[i].name for c in rig.legs for i in _chain(rig, c)}
+    orig = [{b: (list(d.rot), list(d.loc), list(d.scale)) for b, d in fr.items()} for fr in ev.frames]
+    used = BODY_FIT_STEPS[-1]
+    for s in BODY_FIT_STEPS:
+        for fr, o in zip(ev.frames, orig):
+            for b in list(fr):
+                if b not in o:
+                    del fr[b]           # written by the last plant
+            for b, (rot, loc, sc) in o.items():
+                d = Delta()
+                k = 1.0 if b in legs else s
+                d.rot = [k * v for v in rot]
+                d.loc = [k * v for v in loc]
+                d.scale = [1.0 + k * (v - 1.0) for v in sc]
+                fr[b] = d
+        plant(ev, rig)
+        lift = settle(ev, rig, body)
+        if all(r["reached"] or rig.legs[c].get("raised") for c, frames in ev.legs.items() for r in frames):
+            used = s
+            break
+    ev.body_fit = used
+    return used, lift
 
 
 def settle(ev, rig, samples):

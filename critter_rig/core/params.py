@@ -11,6 +11,7 @@ CHAIN_TARGETS = ("spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins"
 LEG_GROUPS = ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "legs_fore", "legs_hind",
               "group_A", "group_B")
 LEG_TARGETS = LEG_GROUPS + tuple(f"leg_{s}{k}" for s in "LR" for k in range(1, 6))
+# (a target names one leg; more legs, a centipede's, are reached through the groups)
 AXES = ("yaw", "pitch", "roll")
 DIRS = ("forward", "back", "up", "down", "left", "right")
 DECAYS = ("none", "linear", "exp")

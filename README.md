@@ -4,7 +4,7 @@
 
 Mixamo does this for humanoids. critter-rig does it for creatures with one long spine, and for many-legged ones like spiders: drop in a model, it finds the head, tail, up direction and fins, builds a skeleton, skins it, and bakes a set of animations into a `.glb` you can load in any engine. New motions are short JSON files, so an AI agent (or you) can write "jolt back, then whip the tail twice" and get a clip that passes its checks.
 
-> **Status: v0.2.** Plain Python, no packages. Tried on real CC0 scans: a grass puffer, a fishing spider, a huntsman spider, a rhinoceros beetle and a freshwater crab — every built-in clip passes its checks on all of them. Still young: expect rough edges.
+> **Status: v0.2.** Plain Python, no packages. Tried on real CC0 scans: a grass puffer, a fishing spider, a huntsman spider, a rhinoceros beetle, a freshwater crab, a whip scorpion, a giant mantis, a grasshopper and a centipede — every built-in legged clip passes its checks on all of them. Still young: expect rough edges.
 
 How it works, with diagrams: [`docs/how-it-works.md`](docs/how-it-works.md) (繁體中文). · [繁體中文說明](README.zh-TW.md)
 

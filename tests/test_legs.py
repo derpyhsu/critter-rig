@@ -864,3 +864,44 @@ class LookTest(unittest.TestCase):
         y0 = M.mat3_column(rig.joints[spine[0]].rot, 1)
         self.assertGreater(math.degrees(math.acos(max(-1, min(1, M.dot(y, y0))))), 30.0)
         self.assertTrue(all(r["reached"] for rows in ev.legs.values() for r in rows))
+
+
+class ManyLegsTest(unittest.TestCase):
+    """Centipedes: many short legs on a long body (spec-v0.2-legs §6.6)."""
+
+    def test_auto_gait_is_tetrapod_for_few_pairs_and_a_wave_for_many(self):
+        self.assertEqual(gaitmod.resolve_pattern("auto", 4), "alternating_tetrapod")
+        self.assertEqual(gaitmod.resolve_pattern("auto", 20), "metachronal")
+        # neighbours on a long body step a twelfth of a cycle apart, not half
+        a = gaitmod.phase_of("leg_L7", "auto", 20)
+        b = gaitmod.phase_of("leg_L8", "auto", 20)
+        d = abs(a - b) % 1.0
+        self.assertAlmostEqual(min(d, 1.0 - d), 1.0 / gaitmod.WAVE_PAIRS, places=6)
+
+    def test_many_legs_get_many_even_body_bones(self):
+        th = pipeline.load_thresholds()
+        spine, leg_bones, _, _ = rigmod.allocate_legged(40, [], th, 1)
+        self.assertEqual(spine, th["bones"]["legged"]["spine_myriapod"])
+        self.assertEqual(leg_bones, th["bones"]["legged"]["leg_bones"])
+        spine, _, _, _ = rigmod.allocate_legged(8, [], th, 3)
+        self.assertEqual(spine, 2)            # a spider keeps two
+
+    def test_body_motion_is_fitted_to_the_legs(self):
+        """A lunge too long for the legs is scaled down until every foot
+        keeps its footing; one that fits is left alone."""
+        th = pipeline.load_thresholds()
+        mesh, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        rig = rigmod.build({k: v["pos"] for k, v in markers.items()}, th, 1, bl)
+        weights = skinmod.compute(mesh, rig, 4, 0.01)
+        body = legsmod.body_samples(mesh, weights, rig)
+        far = _clip("lunge", [{"op": "translate", "dir": "back", "amount": 0.9,
+                               "at": [0, 8], "return": True, "return_at": [8, 16]}], 16, loop=False)
+        ev = evaluate(far, rig.skeleton)
+        s, _ = legsmod.fit_body(ev, rig, body)
+        self.assertLess(s, 1.0)
+        self.assertTrue(all(r["reached"] for fr in ev.legs.values() for r in fr))
+        near = _clip("lean", [{"op": "translate", "dir": "back", "amount": 0.02,
+                               "at": [0, 8], "return": True, "return_at": [8, 16]}], 16, loop=False)
+        ev = evaluate(near, rig.skeleton)
+        s, _ = legsmod.fit_body(ev, rig, body)
+        self.assertEqual(s, 1.0)
