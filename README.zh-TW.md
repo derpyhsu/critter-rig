@@ -14,9 +14,9 @@ Mixamo 只處理人形角色，critter-rig 處理只有一條脊椎的生物，�
 
 | | | |
 |---|---|---|
-| ![walk](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/walk.gif) | ![dance](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/dance.gif) | ![play dead](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/play_dead.gif) |
+| ![walk](docs/media/walk.gif) | ![dance](docs/media/dance.gif) | ![play dead](docs/media/play_dead.gif) |
 | 釣魚蛛：內建 `walk` | 「八隻腳踩在地上，跟著音樂搖擺」 | 「戲劇化地裝死」 |
-| ![beetle disco](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/beetle_disco.gif) | ![huntsman exercise](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/huntsman_exercise.gif) | ![crab tantrum](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/crab_tantrum.gif) |
+| ![beetle disco](docs/media/beetle_disco.gif) | ![huntsman exercise](docs/media/huntsman_exercise.gif) | ![crab tantrum](docs/media/crab_tantrum.gif) |
 | 獨角仙：「跳迪斯可，手指向天」 | 高腳蜘蛛：「做早操、開合跳」 | 澤蟹：「想往前走卻一直橫著走，氣到揮螯」 |
 
 模型：Sketchfab 上 [ffish.asia / floraZia.com](https://sketchfab.com/ffishAsia-and-floraZia) 的 CC0 掃描，減面到約 1.5 萬頂點。模型檔不在本 repo 裡。

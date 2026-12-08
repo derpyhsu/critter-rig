@@ -14,9 +14,9 @@ Real CC0 scans, rigged and animated by critter-rig with no hand edits, rendered 
 
 | | | |
 |---|---|---|
-| ![walk](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/walk.gif) | ![dance](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/dance.gif) | ![play dead](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/play_dead.gif) |
+| ![walk](docs/media/walk.gif) | ![dance](docs/media/dance.gif) | ![play dead](docs/media/play_dead.gif) |
 | Fishing spider: built-in `walk` | "Eight feet on the ground, sway to the music" | "Play dead, dramatically" |
-| ![beetle disco](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/beetle_disco.gif) | ![huntsman exercise](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/huntsman_exercise.gif) | ![crab tantrum](https://github.com/derpyhsu/critter-rig/releases/download/v0.2.0/crab_tantrum.gif) |
+| ![beetle disco](docs/media/beetle_disco.gif) | ![huntsman exercise](docs/media/huntsman_exercise.gif) | ![crab tantrum](docs/media/crab_tantrum.gif) |
 | Rhinoceros beetle: "Disco, pointing at the sky" | Huntsman spider: "Morning exercises, star jumps" | Freshwater crab: "Tries to walk forward, sidles, throws a tantrum" |
 
 Models: CC0 scans by [ffish.asia / floraZia.com](https://sketchfab.com/ffishAsia-and-floraZia) on Sketchfab, reduced to about 15k vertices. The models are not in this repository.
