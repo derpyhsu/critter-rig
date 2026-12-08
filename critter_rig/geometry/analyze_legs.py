@@ -219,6 +219,43 @@ def _centerline(comp, dist, pos, n=24):
     return line, far
 
 
+CORNER_GAIN = 0.5     # switch to the best-fit corners only if they halve the misfit ...
+CORNER_MIN_BL = 0.02  # ... and the knee-on-top bones miss the leg by this much (mean, BL)
+CORNER_DEBUG = []
+
+
+def _poly_miss(points, poly):
+    """Mean distance from points to a polyline."""
+    tot = 0.0
+    for p in points:
+        best = math.inf
+        for a, b in zip(poly, poly[1:]):
+            ab = M.sub(b, a)
+            t = max(0.0, min(1.0, M.dot(M.sub(p, a), ab) / max(M.dot(ab, ab), 1e-12)))
+            best = min(best, M.dist(p, M.add(a, M.scale(ab, t))))
+        tot += best
+    return tot / max(len(points), 1)
+
+
+def _corners(line, root, knee, ankle, bl):
+    """(knee, ankle) at the two centerline points that make root -> knee ->
+    ankle -> tip follow the leg best, if that fits far better than the
+    knee-on-top choice; else None."""
+    tip = line[-1]
+    now = _poly_miss(line, [root, knee] + ([ankle] if ankle is not None else []) + [tip])
+    n = len(line)
+    best, pick = math.inf, None
+    for i in range(1, n - 2):
+        for j in range(i + 1, n - 1):
+            m = _poly_miss(line, [root, line[i], line[j], tip])
+            if m < best:
+                best, pick = m, (line[i], line[j])
+    CORNER_DEBUG.append((now / bl, best / bl))
+    if pick is not None and now > CORNER_MIN_BL * bl and best < CORNER_GAIN * now:
+        return pick
+    return None
+
+
 BEND_MIN_BL = 0.01   # a leg piece bowing less than this is straight: no bend marker
 
 
@@ -552,7 +589,16 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
         # a bone straight from knee to tip cuts across the arch, off the leg.
         ankle = _bend(line[k_i:], 0.3, 0.85, bl)
         hip = _bend(line[:k_i + 1], 0.2, 0.8, bl)
-        if not 0.15 <= l1 / max(l1 + l2, 1e-12) <= 0.7:
+        # A leg folded on itself (a mantis's raptorial leg: coxa down, femur
+        # forward, tibia folded back) is not an arch with its knee on top:
+        # when two other corners let three straight bones follow the leg far
+        # better, use them as knee and ankle.
+        fit = _corners(line, root, knee, ankle, bl)
+        if fit is not None:
+            knee, ankle = fit
+            hip = None
+            l1, l2 = M.dist(root, knee), M.dist(knee, tip)
+        if fit is None and not 0.15 <= l1 / max(l1 + l2, 1e-12) <= 0.7:
             # A leg mostly hidden (under the body, against another leg) shows
             # only its end, so its highest point says little: put the knee
             # 40% of the way out, raised a little, so the leg can bend both ways.
