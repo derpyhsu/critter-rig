@@ -426,6 +426,17 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             # first walking legs out level) still walks.
             front = c.endswith("1") and not c[-2].isdigit()
             v["raised"] = (front and v["tip"][2] - g > RAISED_SHARE * length) or f"mk_{c}_held" in markers
+        # One front foot alone off the ground counts from the other front
+        # foot, not the lowest foot: a grasshopper on a slope, one front leg
+        # a little higher, still walks; a fiddler crab's one big claw is held.
+        fronts = [c for c in leg_info if c in ("leg_L1", "leg_R1")]
+        if len(fronts) == 2 and sum(leg_info[c]["raised"] for c in fronts) == 1:
+            up, down = sorted(fronts, key=lambda c: not leg_info[c]["raised"])
+            v = leg_info[up]
+            length = M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])
+            if f"mk_{up}_held" not in markers and \
+                    v["tip"][2] - leg_info[down]["tip"][2] <= RAISED_SHARE * length:
+                v["raised"] = False
         up_legs = sorted(c for c, v in leg_info.items() if v["raised"])
         if up_legs and len(up_legs) < len(leg_info):
             notes.append("held off the ground in the model, ride with the body and do not walk: "
