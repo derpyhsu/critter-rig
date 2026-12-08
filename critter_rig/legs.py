@@ -43,6 +43,44 @@ def _chain(rig, chain):
     return [i for i, j in enumerate(rig.joints) if j.chain == chain]
 
 
+def _sway_footholds(ev, rig, solved):
+    """Footholds of stepping legs when the body bends on its own as it walks
+    (a centipede's body swaying in an S): each foothold is carried along by
+    the leg's parent bone, as the rest foothold would be. Only legs that
+    step, and only bends of the body (not the root's motion), count.
+    Returns {chain: [per frame shift in root space]}, empty when no body
+    bone moves."""
+    out = {}
+    if not any(b != "root" and (any(d.rot) or any(d.loc)) for fr in ev.frames for b, d in fr.items()
+               if not b.startswith("leg_")):
+        return out
+    n = len(solved)
+    for chain, leg in rig.legs.items():
+        feet = [(ev.feet[f] if f < len(ev.feet) else {}).get(chain, (0.0, 0.0, 0.0)) for f in range(n)]
+        up = [ft[2] > ON_GROUND for ft in feet]
+        if not any(up) or all(up):
+            continue
+        idx = _chain(rig, chain)
+        p = rig.joints[idx[0]].parent
+        stand = leg.get("stance", leg["tip"])
+        disp = []
+        for local, placed in solved:
+            r_parent = placed[p][1]
+            carried = M.add(placed[p][2], M.mat3_vec(
+                M.mat3_mul(r_parent, M.mat3_transpose(rig.joints[p].rot)), M.sub(stand, rig.joints[p].pos)))
+            # the root's own motion is already in the world foothold
+            by_root = M.add(placed[0][2], M.mat3_vec(
+                M.mat3_mul(placed[0][1], M.mat3_transpose(rig.joints[0].rot)), M.sub(stand, rig.joints[0].pos)))
+            disp.append(M.sub(carried, by_root))
+        # The footholds ride the body's own sway, step by step: a foot down
+        # stays put along the body but moves sideways with the bend under it
+        # (a centipede's legs are too short to hold a fixed spot while the
+        # body swings an S through them).
+        shift = disp
+        out[chain] = shift
+    return out
+
+
 def plant(ev, rig):
     """Write IK-solved rotation deltas for every leg into ev, in place.
     Sets ev.legs = {chain: [per frame {...}]} for the checks."""
@@ -52,6 +90,7 @@ def plant(ev, rig):
     solved = pose._solve(ev, rig)
     rest_q = {i: M.quat_to_mat3(rig.rest_local(i)[1]) for i in range(len(rig.joints))}
     info = {c: [] for c in rig.legs}
+    sway = _sway_footholds(ev, rig, solved)
     for f, (local, placed) in enumerate(solved):
         root = _root_xf(local[0])
         feet = ev.feet[f] if f < len(ev.feet) else {}
@@ -68,6 +107,9 @@ def plant(ev, rig):
             stand = leg.get("stance", leg["tip"])
             target_w = M.add(stand, M.scale(offset, bl))
             target = _to_root(root, target_w)
+            if chain in sway:
+                target = M.add(target, sway[chain][f])
+                target_w = _to_world(root, target)
             lx, ly, lz, w = limbs.get(chain, (0.0, 0.0, 0.0, 0.0))
             if leg.get("raised"):
                 w = 1.0          # held up (a claw): rides with the body

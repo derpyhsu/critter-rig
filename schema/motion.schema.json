@@ -532,6 +532,13 @@
                 "maximum": 0.2,
                 "description": "Body dips this much (BL) as each group of feet takes the weight.",
                 "default": 0.01
+              },
+              "sway": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Many-legged bodies only (a centipede, over 6 pairs): the S-shaped side-to-side wave that runs down the body as it walks, degrees per body bone; 0 for none.",
+                "default": 3
               }
             }
           },

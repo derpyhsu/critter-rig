@@ -576,6 +576,12 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True, specks=F
         thick = {id(g): _thickness(g, pos) for g in cand}
         tmid = sorted(thick.values())[len(thick) // 2]
         legs = [g for g in cand if thick[id(g)] >= FEELER_THIN * tmid]
+        # The long ones go along, marked: once the head is known, those in
+        # front are feelers and those behind trailing legs, held off the gait.
+        for g in groups:
+            if g["length"] > MANY_LONG * mid and not g.get("held"):
+                g["long"] = True
+                legs.append(g)
         shorts = [g for g in groups if all(g is not c for c in legs)]
     elif len(legs) == 2 and shorts and max(g["length"] for g in shorts) < GIANT_PAIR * longest:
         # One giant pair (a grasshopper's jumping legs, twice as long as the
@@ -1064,7 +1070,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             knee = (k[0], k[1], k[2] + 0.15 * span)
             ankle = hip = None
         return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > mid_x(root[1]) else "R", "line": line,
-                "ankle": ankle, "hip": hip, "held": bool(g.get("held"))}
+                "ankle": ankle, "hip": hip, "held": bool(g.get("held")), "long": bool(g.get("long"))}
 
     placed, midline = [], 0
     for g in legs:
@@ -1077,6 +1083,12 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             midline += 1
             continue
         placed.append(place(g))
+    feelers = [q for q in placed if q["long"] and q["root"][1] < 0]
+    placed = [q for q in placed if q not in feelers]
+    for q in placed:
+        q["trailing"] = q["long"]          # a centipede's last pair, held out behind
+    if feelers:
+        notes.append(f"{len(feelers)} long part(s) at the head taken as feelers (antennae), not legs")
     midline += tails
     if midline:
         notes.append(f"{midline} long part(s) on the midline skipped (a horn, tail or stinger?)")
@@ -1126,7 +1138,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             mk[f"mk_{name}_root"] = {"pos": leg["root"], "confidence": conf, "confirmed": False}
             mk[f"mk_{name}_knee"] = {"pos": leg["knee"], "confidence": knee_conf, "confirmed": False}
             mk[f"mk_{name}_tip"] = {"pos": leg["tip"], "confidence": conf, "confirmed": False}
-            if leg.get("held"):
+            if leg.get("held") or leg.get("trailing"):
                 mk[f"mk_{name}_held"] = {"pos": leg["tip"], "confidence": conf, "confirmed": False}
             for part in ("ankle", "hip"):
                 if leg.get(part) is not None:

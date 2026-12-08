@@ -50,6 +50,9 @@ PARAMS = [
             doc="Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5."),
     P.Param("bob", "number", default=0.01, minimum=0, maximum=0.2,
             doc="Body dips this much (BL) as each group of feet takes the weight."),
+    P.Param("sway", "number", default=3, minimum=0, maximum=30,
+            doc="Many-legged bodies only (a centipede, over 6 pairs): the S-shaped side-to-side "
+                "wave that runs down the body as it walks, degrees per body bone; 0 for none."),
 ]
 
 
@@ -245,6 +248,14 @@ def evaluate(ctx, p, frame):
             root.rot[2] = (1.0 if d == "turn_left" else -1.0) * turn * progress
         out["root"] = root
     many = n_pairs > MYRIAPOD_PAIRS and resolve_pattern(p["pattern"], n_pairs) == "metachronal"
+    if many and p.get("sway", 0) > 0 and d in _MOVE:
+        # The body wriggles as the leg waves run along it: an S that travels
+        # down to the tail, one bend per leg wave, in step with the feet.
+        waves = n_pairs / min(n_pairs, WAVE_PAIRS)
+        for b in ctx.skeleton.resolve("spine"):
+            bd = out.get(b.name) or Delta()
+            bd.rot[2] += p["sway"] * math.sin(2.0 * math.pi * (p["cycles"] * t - waves * b.u))
+            out[b.name] = bd
     if p["bob"] > 0 and not many:
         # (A many-legged wave always has most feet down: the body glides.
         # A bob per wave would buzz at 10 Hz.)
