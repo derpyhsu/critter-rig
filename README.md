@@ -6,7 +6,7 @@ Mixamo does this for humanoids. critter-rig does it for creatures with one long 
 
 > **Status: v0.2.** Plain Python, no packages. Tried on real CC0 scans: a grass puffer, a fishing spider, a huntsman spider, a rhinoceros beetle and a freshwater crab — every built-in clip passes its checks on all of them. Still young: expect rough edges.
 
-[繁體中文說明](README.zh-TW.md)
+How it works, with diagrams: [`docs/how-it-works.md`](docs/how-it-works.md) (繁體中文). · [繁體中文說明](README.zh-TW.md)
 
 ## Demo
 

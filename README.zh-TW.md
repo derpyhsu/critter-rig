@@ -6,7 +6,7 @@ Mixamo 只處理人形角色，critter-rig 處理只有一條脊椎的生物，�
 
 > **狀態：v0.2。** 一般 Python 就能跑，不用裝套件。已用真實的 CC0 掃描模型實測：草河豚、釣魚蛛、高腳蜘蛛、獨角仙、澤蟹，內建的每段動畫在每一隻上都通過檢查。還很年輕，難免有粗糙的地方。
 
-[English](README.md)
+技術實現說明（含圖解）：[`docs/how-it-works.md`](docs/how-it-works.md) · [English](README.md)
 
 ## 示範
 
