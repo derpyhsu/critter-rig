@@ -51,6 +51,7 @@ Read `schema/motion.schema.json` for the parameters. The ops:
 | `reach` | legged only: move feet to an `offset` (BL, x = outward); `follow` 1 rides with the body, 0 stays in the world | 舉腳、示威、揮腳、攻擊、挪一隻腳 |
 | `leg_curl` | legged only: fold legs in, knees up; folded legs ride with the body; `spread` 0 folds them along the body | 死掉縮腳、嚇到縮起來、空降時收腳 |
 | `knee_turn` | legged only: turn knees toward the belly (a creature on its back) | 翻肚、四腳朝天、仰躺掙扎 |
+| `look` | legged, body split at its joints (insects): turn (`yaw`) or nod (`pitch`) the head about the neck, body still | 轉頭、東張西望、點頭、低頭看 |
 
 Words → numbers:
 
@@ -73,6 +74,7 @@ Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit
 - `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
 - Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`, `body_ground`, `airborne`, `knee_angle`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
 - The pipeline keeps the creature on the ground for you: when no foot is planted it rests on its lowest point, and the body is never pushed into the floor (report: `settled_bl`). So don't tune `translate` heights per creature to make a fall land. Jumps and drops from the air: set `"airborne": true` on the clip, or settling pulls it back down.
+- Insects with room in the bone budget get a body bone per segment (head, prothorax, thorax, abdomen; the report notes it). Rear up = `rotate` root pitch (negative, nose up) plus a `curl` pitch on `span` [0.7, 1] to keep the abdomen level. Spiders and crabs keep two body bones; `look` does nothing on them.
 - Limbs held off the ground in the model (claws, a mantis's front legs) are listed in the report notes: they ride with the body and `gait` skips them. Move them with `reach` (wave a claw, snap) or `leg_curl`.
 - Strides, turns and raised legs are fitted to each leg's reach automatically (the report says so). Body moves (translate, rotate, shake) are not: on short or straight legs keep them small.
 

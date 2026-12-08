@@ -740,3 +740,62 @@ class FlatFootTest(unittest.TestCase):
         ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
         for row in ev.legs["leg_L2"]:
             self.assertLess(M.dist(row["tip"], row["target"]) / bl, 1e-6)
+
+
+class BodySegmentTest(unittest.TestCase):
+    """Legged bodies with room in the budget get a bone per segment (spec-v0.2-legs §6.5)."""
+
+    def test_insect_body_split_at_its_joints(self):
+        th = pipeline.load_thresholds()
+        _, markers, bl, _, _ = pipeline.prepare(kind="insect")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        line, _ = rigmod.centerline(mk)
+        want = [0.15, 0.45, 0.8]
+        for k, u in enumerate([0.8, 0.45, 0.15], start=1):
+            mk[f"mk_body_split_{k}"] = rigmod.point_at(line, u)
+        rig = rigmod.build(mk, th, 1, bl)
+        su = [b.u for b in rig.skeleton.chains["spine"]]
+        self.assertEqual(len(su), 4)
+        for a, b in zip(su[1:], want):
+            self.assertAlmostEqual(a, b, delta=0.01)
+        # every leg hangs off the body segment it sits on
+        for chain, leg in rig.legs.items():
+            j = next(j for j in rig.joints if j.chain == chain)
+            f, _ = rigmod.project(line, leg["root"])
+            parent_u = rig.joints[j.parent].u
+            self.assertLessEqual(parent_u, f + 1e-9)
+
+    def test_spiders_keep_two_body_bones(self):
+        th = pipeline.load_thresholds()
+        _, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        line, _ = rigmod.centerline(mk)
+        mk["mk_body_split_1"] = rigmod.point_at(line, 0.7)
+        rig = rigmod.build(mk, th, 1, bl)
+        self.assertEqual([round(b.u, 6) for b in rig.skeleton.chains["spine"]], [0.0, 0.5])
+
+
+class LookTest(unittest.TestCase):
+    """look turns the head about the neck; the body behind stays still."""
+
+    def test_head_turns_body_stays(self):
+        th = pipeline.load_thresholds()
+        _, markers, bl, _, _ = pipeline.prepare(kind="insect")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        line, _ = rigmod.centerline(mk)
+        for k, u in enumerate([0.8, 0.45, 0.15], start=1):
+            mk[f"mk_body_split_{k}"] = rigmod.point_at(line, u)
+        rig = rigmod.build(mk, th, 1, bl)
+        from critter_rig import pose
+        clip = _clip("look", [{"op": "look", "axis": "yaw", "angle": 40, "at": [0, 10]}], 12, loop=False)
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        loc, placed = pose._solve(ev, rig)[10]
+        root = legsmod._root_xf(loc[0])
+        spine = [i for i, j in enumerate(rig.joints) if j.chain == "spine"]
+        for i in spine[1:]:
+            self.assertLess(M.dist(legsmod._to_world(root, placed[i][2]), rig.joints[i].pos) / bl, 1e-6)
+        head = M.mat3_mul(root[1], placed[spine[0]][1])
+        y = M.mat3_column(head, 1)
+        y0 = M.mat3_column(rig.joints[spine[0]].rot, 1)
+        self.assertGreater(math.degrees(math.acos(max(-1, min(1, M.dot(y, y0))))), 30.0)
+        self.assertTrue(all(r["reached"] for rows in ev.legs.values() for r in rows))

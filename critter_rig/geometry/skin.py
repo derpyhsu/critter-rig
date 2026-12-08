@@ -44,6 +44,16 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     joints = rig.joints
     spine = [i for i, j in enumerate(joints) if j.chain == "spine"]
     n = len(spine)
+    # Body bones evenly spaced (the usual) or at segment joints (§6.5).
+    su = [joints[i].u for i in spine]
+    even = all(abs(u - k / n) < 1e-9 for k, u in enumerate(su))
+    spine_bounds = su + [1.0]
+
+    def body(w, s, total):
+        if even:
+            _hat(w, spine, s, total)
+        else:
+            _hat_at(w, spine, spine_bounds, s, total)
     proj = _fast_projector(rig.centerline)
 
     legs = getattr(rig, "legs", {}) or {}
@@ -112,7 +122,7 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
                 if wl > 0.5:
                     leg_counts[chain] += 1
                 _hat_at(w, leg_idx[chain], leg_paths[chain][1], v, wl)
-                _hat(w, spine, s, 1.0 - wl)
+                body(w, s, 1.0 - wl)
                 raw.append(w)
                 continue
         best = None
@@ -129,9 +139,9 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             if wf > 0.5:
                 fin_counts[chain] += 1
             _hat(w, fins[chain], t, wf)
-            _hat(w, spine, s, 1.0 - wf)
+            body(w, s, 1.0 - wf)
         else:
-            _hat(w, spine, s, 1.0)
+            body(w, s, 1.0)
         raw.append(w)
 
     # Pass 3: smooth along the surface where weights change abruptly (fin

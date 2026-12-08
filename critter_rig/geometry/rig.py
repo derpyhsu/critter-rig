@@ -208,13 +208,17 @@ def legs_in(markers):
     return sorted(out)
 
 
-def allocate_legged(n_legs, fins_present, thresholds):
+def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
     """Bone counts for a legged creature (spec-v0.2-legs §4.3). Legs are never
     dropped: a missing leg is a visible error, not a performance trade."""
     lb = dict(LEGGED_DEFAULT)
     lb.update(thresholds["bones"].get("legged", {}))
     notes = []
-    spine = lb["spine_max"]
+    spine = min(lb["spine_max"], 2)
+    # More than two body bones only where the analysis found that many body
+    # segments (a mantis: head, prothorax, thorax, abdomen) and the budget
+    # has room after the legs.
+    spine_up = min(lb.get("spine_segments_max", lb["spine_max"]), 1 + n_splits)
     leg_bones = min(max(lb["leg_bones"], 2), max(LEG_SPLITS))
     fins = {f: 1 for f in fins_present}
 
@@ -230,8 +234,10 @@ def allocate_legged(n_legs, fins_present, thresholds):
             notes.append(f"{small} merged into the body (no own bone) to fit the bone budget")
     while total() > lb["max"] and spine > lb["spine_min"]:
         spine -= 1
-    if spine < lb["spine_max"]:
+    if spine < min(lb["spine_max"], 2):
         notes.append(f"body cut to {spine} bones to fit the bone budget")
+    while spine >= 2 and spine < spine_up and total() < lb["max"]:
+        spine += 1
     if total() > lb["max"]:
         raise RigError(f"needs {total()} bones even after cuts; legged budget is {lb['max']}")
     return spine, leg_bones, fins, notes
@@ -284,8 +290,9 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     if has_tail_fin:
         fins_present.append("tail_fin")
     legs = legs_in(markers)
+    splits = sorted((k for k in markers if k.startswith("mk_body_split_")), key=lambda k: int(k.rsplit("_", 1)[1]))
     if legs:
-        n_spine, leg_bones, fins, notes = allocate_legged(len(legs), fins_present, thresholds)
+        n_spine, leg_bones, fins, notes = allocate_legged(len(legs), fins_present, thresholds, len(splits))
         has_tail_fin = "tail_fin" in fins
     else:
         n_spine, fins, notes = allocate(fins_present, thresholds, fin_bones)
@@ -296,14 +303,25 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         body_length = spine_len + (M.dist(markers["mk_tail"], far) if has_tail_fin else 0.0)
 
     joints = [Joint("root", None, "root", 0.0, (0.0, 0.0, 0.0), M.IDENTITY3)]
-    spine_pts = [point_at(line, i / n_spine) for i in range(n_spine + 1)]
+    # Body bones: evenly spaced, or (legged, more than two bones) at the
+    # body's segment joints found by the analysis, most important first
+    # (spec-v0.2-legs §6.5).
+    su = [i / n_spine for i in range(n_spine)]
+    if legs and n_spine > 2 and len(splits) >= n_spine - 1:
+        cut = sorted(project(line, markers[k])[0] for k in splits[:n_spine - 1])
+        su = [0.0] + cut
+        notes.append(f"body split into {n_spine} segments at its joints (head, thorax, abdomen)")
+    spine_pts = [point_at(line, u) for u in su + [1.0]]
     for i in range(n_spine):
         rot = bone_frame(M.sub(spine_pts[i + 1], spine_pts[i]), up)
         parent = 0 if i == 0 else len(joints) - 1
-        joints.append(Joint(f"spine_{i:02d}", parent, "spine", i / n_spine, spine_pts[i], rot))
+        joints.append(Joint(f"spine_{i:02d}", parent, "spine", su[i], spine_pts[i], rot))
     spine_index = {i: 1 + i for i in range(n_spine)}
 
-    chains = {"spine": [i / n_spine for i in range(n_spine)]}
+    def spine_of(f):
+        return spine_index[max(i for i in range(n_spine) if su[i] <= f or i == 0)]
+
+    chains = {"spine": list(su)}
     lengths = {"spine": spine_len / body_length}
     leg_info = {}
     for chain in sorted(list(fins) + legs):
@@ -317,7 +335,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
             total = sum(seg)
             f, _ = project(line, root)
-            parent = spine_index[min(n_spine - 1, int(f * n_spine))]
+            parent = spine_of(f)
             us, acc = [], 0.0
             upper_rot, lower_rot = ik.leg_frames(root, knee, tip, side)
             n_upper = len(LEG_SPLITS[leg_bones][0])
@@ -343,7 +361,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         else:
             a, b = markers[f"mk_{chain}_root"], markers[f"mk_{chain}_tip"]
             f, _ = project(line, a)
-            parent = spine_index[min(n_spine - 1, int(f * n_spine))]
+            parent = spine_of(f)
         if M.dist(a, b) < 1e-6:
             raise RigError(f"{chain}: root and tip markers are at the same place")
         for k in range(n):
@@ -412,8 +430,13 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         l1, l2 = M.dist(v["root"], v["knee"]), M.dist(v["knee"], end)
         return (M.scale(root, 1.0 / body_length), (l1 + l2) / body_length, abs(l1 - l2) / body_length)
     reach = {c: _reach(v) for c, v in leg_info.items()}
+    body_frames = {}
+    spine_j = [j for j in joints if j.chain == "spine"]
+    for a, b in zip(spine_j, spine_j[1:] + [None]):
+        far = b.pos if b is not None else point_at(line, 1.0)
+        body_frames[a.name] = (a.rot, M.dist(a.pos, far) / body_length)
     skeleton = Skeleton(chains, lengths, feet, reach,
-                        raised={c for c, v in leg_info.items() if v.get("raised")})
+                        raised={c for c, v in leg_info.items() if v.get("raised")}, frames=body_frames)
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]

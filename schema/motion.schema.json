@@ -741,6 +741,85 @@
             }
           },
           {
+            "title": "look",
+            "description": "Turn or nod the head about the neck; the body stays still. Only on bodies split at their joints (3+ body bones, e.g. insects); elsewhere it does nothing.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "angle"
+            ],
+            "properties": {
+              "op": {
+                "const": "look"
+              },
+              "axis": {
+                "enum": [
+                  "yaw",
+                  "pitch"
+                ],
+                "description": "yaw: look left (+) or right (-). pitch: look down (+) or up (-).",
+                "default": "yaw"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90,
+                "description": "Degrees."
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
             "title": "reach",
             "description": "Move feet to an offset (lift, wave, strike, shift a foot). IK bends the knees; other legs stay planted.",
             "type": "object",

@@ -219,6 +219,55 @@ def _centerline(comp, dist, pos, n=24):
     return line, far
 
 
+SPLIT_GAP_BL = 0.25   # pairs 1 and 2 this far apart (BL): a long front segment between them
+SPLIT_TAIL_BL = 0.2   # body going on this far (BL) behind the last pair: an abdomen
+SPLIT_HEAD_BL = 0.1   # body reaching this far (BL) ahead of the first pair: a head on a neck
+
+
+def _body_splits(mk, body_pts, placed, bl):
+    """Where the body bends: [(point on the body line, note)], most important
+    first. Arthropod bodies are segmented around their legs:
+      1. the abdomen behind the last leg pair (a spider's pedicel, an
+         insect's waist);
+      2. a long front segment when pairs 1 and 2 are far apart (a mantis's
+         prothorax): the joint sits just ahead of pair 2;
+      3. the head, when it reaches well ahead of pair 1.
+    Body width is not used: the narrowest place on a mantis is the middle
+    of its prothorax, not a joint."""
+    head, tail = mk["mk_head"]["pos"], mk["mk_tail"]["pos"]
+    y0, y1 = head[1], tail[1]
+    if y1 - y0 <= 0 or not placed:
+        return []
+    sides = {}
+    for q in placed:
+        sides.setdefault(q["side"], []).append(q["root"][1])
+    if len(sides) == 2:
+        ys = [sum(v) / 2 for v in zip(sorted(sides["L"]), sorted(sides["R"]))]
+    else:
+        ys = sorted(next(iter(sides.values())))
+    ys.sort()
+    out = []
+    if y1 - ys[-1] > SPLIT_TAIL_BL * bl:
+        y = ys[-1] + 0.25 * (y1 - ys[-1])
+        out.append(y)
+    if len(ys) >= 2 and ys[1] - ys[0] > SPLIT_GAP_BL * bl:
+        out.append(ys[1] - 0.25 * (ys[1] - ys[0]))
+    if ys[0] - y0 > SPLIT_HEAD_BL * bl:
+        out.append(y0 + 0.6 * (ys[0] - y0))
+    return [((0.0, y, _mid_z(mk, y)), None) for y in out]
+
+
+def _mid_z(mk, y):
+    """Height of the body line at y (from the head, spine and tail markers)."""
+    pts = sorted((mk[k]["pos"] for k in ("mk_head", "mk_spine_1", "mk_spine_2", "mk_spine_3", "mk_tail") if k in mk),
+                 key=lambda p: p[1])
+    for a, b in zip(pts, pts[1:]):
+        if a[1] <= y <= b[1]:
+            t = (y - a[1]) / max(b[1] - a[1], 1e-12)
+            return a[2] + t * (b[2] - a[2])
+    return pts[0][2] if y < pts[0][1] else pts[-1][2]
+
+
 CORNER_GAIN = 0.5     # switch to the best-fit corners only if they halve the misfit ...
 CORNER_MIN_BL = 0.02  # ... and the knee-on-top bones miss the leg by this much (mean, BL)
 CORNER_DEBUG = []
@@ -672,6 +721,10 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
         notes.append(f"{max(n_l, n_r)} legs on one side: more than the template's 5 pairs")
     notes.insert(0, f"legged: {len(placed)} legs found ({n_l} left, {n_r} right)"
                     + (f", {len(shorts)} short appendages skipped (pedipalps, spinnerets...)" if shorts else ""))
+    for k, sp in enumerate(_body_splits(mk, [to(pos[v]) for v in body_v], placed, bl), start=1):
+        mk[f"mk_body_split_{k}"] = {"pos": sp[0], "confidence": head_conf, "confirmed": False}
+        if sp[1]:
+            notes.append(sp[1])
     an.markers = mk
     an.debug = {"voxel": grid.h, "depth_max": dmax, "core_depth": t,
                 "body_vertices": len(body_v), "legs": len(placed), "short": len(shorts)}
