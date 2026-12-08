@@ -515,6 +515,7 @@ def _end_parts(legs, bp, c, A, U):
 
 # --- main ----------------------------------------------------------------------------
 
+END_SIDE_BL = 0.05    # a body end further than this to the side of the body next to it is pulled in
 LIMB_BLOB_OUT = 1.0   # a deep blob centered beyond the main blob's side is a limb
 
 
@@ -683,6 +684,19 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
 
     head_w = at_end(tmin, min(ts))
     tail_w = at_end(tmax, max(ts))
+    # The very ends of the core can sit to one side (a whip scorpion's thick
+    # pedipalp bases): keep the ends on the body's midline, beside the body
+    # points next to them, so the body line does not run across the body.
+    for end, f in (("head", 0.125), ("tail", 0.875)):
+        p_end = head_w if end == "head" else tail_w
+        q = slab(tmin + f * bl)
+        off = M.dot(M.sub(q, p_end), x)
+        if abs(off) > END_SIDE_BL * bl:
+            p_end = M.add(p_end, M.scale(x, off))
+        if end == "head":
+            head_w = p_end
+        else:
+            tail_w = p_end
     origin = M.lerp(head_w, tail_w, 0.5)
     frame = {"origin": origin, "x": x, "y": y, "z": z}
     an = Analysis(frame, {}, bl, notes, {})
