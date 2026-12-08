@@ -564,6 +564,26 @@ class LegDetectionTest(unittest.TestCase):
         self.assertGreater(abs(an.frame["y"][1]), 0.99)
         self.assertEqual(sum(1 for k in an.markers if k.endswith("_root")), 8)
 
+    def test_whip_at_the_end_is_not_a_leg(self):
+        """A whip scorpion's whip grows from the end of the body on its
+        midline and curls off it: not a leg. Paired parts at the front
+        (feelers) and parts along the sides stay legs."""
+        body = [(0.0, y / 10.0, 0.0) for y in range(-5, 6)] + [(0.2, 0.0, 0.0), (-0.2, 0.0, 0.0)]
+        U = (0.0, 0.0, 1.0)
+
+        def part(root, tip):
+            return {"line": [root, tip], "length": M.dist(root, tip)}
+        legs = [part((s * 0.2, y, 0.0), (s * 1.0, y, -0.2)) for s in (1, -1) for y in (-0.2, 0.0, 0.2)]
+        feelers = [part((s * 0.08, -0.48, 0.0), (s * 0.5, -1.5, 0.0)) for s in (1, -1)]
+        whip = part((0.02, 0.5, 0.0), (0.6, 1.6, 0.5))
+        kept, n = analyze_legs._end_parts(legs + feelers + [whip], body, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), U)
+        self.assertEqual(n, 1)
+        self.assertNotIn(whip, kept)
+        self.assertEqual(len(kept), 8)
+        # never below six legs
+        kept, n = analyze_legs._end_parts(legs[:5] + [whip], body, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), U)
+        self.assertEqual(n, 0)
+
     def test_single_spine_creatures_are_not_legged(self):
         for kind in ("fish", "fish_nodorsal", "eel", "snake", "worm"):
             mesh, _ = creatures.make(kind)

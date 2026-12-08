@@ -33,6 +33,8 @@ LEG_MIN_FRACTION = 0.45  # a group shorter than this x the longest is not a leg
 PAIR_MIN_FRACTION = 0.3  # ...but to complete a pair, a group this long still counts
 SIDE_MIN_FRACTION = 0.15  # ...and to even up the two sides
 MIDLINE_BL = 0.12        # a "leg" that never leaves this band around the midline is a horn or tail
+THIN_DEPTH = 6           # a body fewer voxels deep than this is looked at again on a finer grid...
+THIN_TARGET = 8          # ...fine enough for it to be about this deep
 
 
 # --- voxels ----------------------------------------------------------------------
@@ -480,22 +482,59 @@ def _symmetry_axis(A, U, c, legs, size, step_deg=3):
     return A, None
 
 
+# --- tails --------------------------------------------------------------------------
+
+END_AT = 0.6        # a root this far out along the half-length is at an end of the body
+END_MID = 0.15      # ...and on the midline when this close to it (x the half-length)
+END_PAIR = 0.25     # another root this close to its mirror image makes it one of a pair
+
+
+def _end_parts(legs, bp, c, A, U):
+    """Take out long parts that grow from an end of the body on its midline
+    and have no mirror partner: a whip scorpion's whip, a scorpion's tail, a
+    beetle's horn. They curl off the midline, so the midline test on the
+    placed legs misses them, and as legs they spoil the side count and the
+    vote for which end is the head. Returns (legs kept, number taken out)."""
+    if len(legs) <= MIN_LEGS:
+        return legs, 0
+    side = M.normalize(M.cross(A, U))
+    ext = [M.dot(M.sub(p, c), A) for p in bp]
+    half = 0.5 * (max(ext) - min(ext)) or 1.0
+    rc = [(M.dot(M.sub(g["line"][0], c), A) / half, M.dot(M.sub(g["line"][0], c), side) / half) for g in legs]
+    out = set()
+    for i, (a, x) in enumerate(rc):
+        if abs(a) < END_AT or abs(x) > END_MID:
+            continue
+        if any(j != i and math.hypot(a2 - a, x2 + x) < END_PAIR for j, (a2, x2) in enumerate(rc)):
+            continue
+        out.add(i)
+    if len(legs) - len(out) < MIN_LEGS:
+        return legs, 0
+    return [g for i, g in enumerate(legs) if i not in out], len(out)
+
+
 # --- main ----------------------------------------------------------------------------
 
 LIMB_BLOB_OUT = 1.0   # a deep blob centered beyond the main blob's side is a limb
 
 
-def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
+def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
     U = M.normalize(up)
     pos = mesh.positions
     lo = tuple(min(p[i] for p in pos) for i in range(3))
     hi = tuple(max(p[i] for p in pos) for i in range(3))
-    grid = _Grid(lo, hi, RES)
+    res = _res or RES
+    grid = _Grid(lo, hi, res)
     solid = _solid(mesh, grid)
     depth = _depth(solid, grid)
     if not depth:
         return None
     dmax = max(depth.values())
+    if _res is None and dmax < THIN_DEPTH:
+        # A flat body among long legs (a whip scorpion: the legs and the whip
+        # set the grid's size) is only a few voxels deep, too few to tell the
+        # abdomen from a leg: look again on a finer grid.
+        return analyze(mesh, up, _limbs, _res=int(round(RES * THIN_TARGET / dmax)))
     size = max(h - l for h, l in zip(hi, lo))
     ids, n_ids = weld(pos, size)
     upos = [None] * n_ids
@@ -538,7 +577,11 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
     e2 = M.cross(U, e1)
     (a1, a2), l1, l2 = _principal_2d([(M.dot(M.sub(p, c), e1), M.dot(M.sub(p, c), e2)) for p in bp])
     A = M.normalize(M.add(M.scale(e1, a1), M.scale(e2, a2)))
-    A, sym_note = _symmetry_axis(A, U, c, legs, size)
+    A0 = A
+    A, sym_note = _symmetry_axis(A0, U, c, legs, size)
+    legs, tails = _end_parts(legs, bp, c, A, U)
+    if tails:
+        A, sym_note = _symmetry_axis(A0, U, c, legs, size)
     if sym_note:
         notes.append(sym_note)
     # Head. Short appendages (pedipalps, chelicerae, antennae) sit at the head:
@@ -560,6 +603,23 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
             A = M.scale(A, -1.0)
             front_votes = len(along) - front_votes
         head_conf = 0.9 if front_votes >= 0.75 * len(along) else 0.6
+        if head_conf < 0.9 and tails:
+            # A split vote on a body with a tail or whip (a whip scorpion:
+            # legs all along a long front body). Legs grow from the front
+            # body part and the abdomen behind it carries none: the end with
+            # the longer stretch of body past the last leg root is the tail.
+            # (Only with a tail: a crab's split vote is no such case.)
+            sx = M.normalize(M.cross(A, U))
+            hw = max(abs(M.dot(M.sub(p, c), sx)) for p in bp)
+            zz = [M.dot(M.sub(p, c), U) for p in bp]
+            mid = [M.dot(M.sub(p, c), A) for p in pos
+                   if abs(M.dot(M.sub(p, c), sx)) < 0.35 * hw and min(zz) <= M.dot(M.sub(p, c), U) <= max(zz)]
+            if mid:
+                gap_front = min(along) - min(mid)
+                gap_back = max(mid) - max(along)
+                if gap_front > 1.5 * gap_back:
+                    A = M.scale(A, -1.0)
+                    notes.append("head: the end nearer the legs (the other end has a long legless abdomen)")
     # Creature frame: y runs head -> tail, z up, x = y x z (left).
     y = A
     z = U
@@ -581,7 +641,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
                 if abs(M.dot(M.sub(cb, mc), x)) > LIMB_BLOB_OUT * side:
                     out |= b
             if out:
-                again = analyze(mesh, up, _limbs=out)
+                again = analyze(mesh, up, _limbs=out, _res=res)
                 if again is not None:
                     again.notes.append("a thick part beside the body taken as a limb (a claw?)")
                     return again
@@ -700,6 +760,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
             midline += 1
             continue
         placed.append(place(g))
+    midline += tails
     if midline:
         notes.append(f"{midline} long part(s) on the midline skipped (a horn, tail or stinger?)")
     # One side short of legs: legs pressed under the body or against each
