@@ -342,10 +342,25 @@ def settle(ev, rig, samples):
     # Smooth the correction a little where the contact point jumps (a leg
     # leaving the ground), but never so the body ends up in the floor.
     n = len(want)
+    loop = bool(ev.clip.get("loop")) and n > 2
+    if loop:
+        # The last frame is the first one again: one correction for both,
+        # and smoothing wraps around, so the seam stays closed.
+        want[0] = want[-1] = max(want[0], want[-1])
+        need[0] = need[-1] = max(need[0], need[-1])
     done = []
     for f in range(n):
-        lo, hi = max(0, f - SETTLE_SMOOTH), min(n, f + SETTLE_SMOOTH + 1)
-        done.append(max(sum(want[lo:hi]) / (hi - lo), need[f]))
+        if loop:
+            period = n - 1
+            idx = [(f + k) % period for k in range(-SETTLE_SMOOTH, SETTLE_SMOOTH + 1)]
+            avg = sum(want[i] for i in idx) / len(idx)
+        else:
+            lo, hi = max(0, f - SETTLE_SMOOTH), min(n, f + SETTLE_SMOOTH + 1)
+            avg = sum(want[lo:hi]) / (hi - lo)
+        done.append(max(avg, need[f]))
+    if loop:
+        done[-1] = done[0]
+    ev.settled = [dz / bl for dz in done]      # BL, per frame: checks.root_policy discounts it
     for f, dz in enumerate(done):
         if abs(dz) < 1e-12:
             continue

@@ -25,8 +25,13 @@ def loop_seam(ev, th):
 
 
 def root_policy(ev, th):
-    d = ev.delta(len(ev.frames) - 1, "root")
-    off = M.norm(tuple(d.loc))
+    """in_place clips end with the root back at rest. The height that
+    settling on the ground added (legs.settle) does not count: that is the
+    body resting on the floor, not the clip drifting."""
+    last = len(ev.frames) - 1
+    d = ev.delta(last, "root")
+    lift = (getattr(ev, "settled", None) or [0.0] * (last + 1))[last]
+    off = M.norm((d.loc[0], d.loc[1], d.loc[2] - lift))
     rot = math.degrees(M.quat_angle_between(_q(d), M.QUAT_IDENTITY))
     sc = max(abs(s - 1.0) for s in d.scale)
     if ev.clip["root_policy"] == "free":

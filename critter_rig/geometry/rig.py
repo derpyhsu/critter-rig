@@ -171,7 +171,7 @@ def allocate(fins_present, thresholds, fin_bones=1):
 
 
 STANCE_MAX = 0.8   # a standing leg spans at most this share of its length
-RAISED_BL = 0.5    # a leg whose tip is this far above the ground (BL) is held up, not walked on
+RAISED_SHARE = 0.4  # a leg whose tip is higher than this share of its length is held up, not walked on
 
 
 def _stance(leg):
@@ -355,7 +355,8 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     if leg_info:
         g = markers["mk_ground"][2] if "mk_ground" in markers else min(v["tip"][2] for v in leg_info.values())
         for c, v in leg_info.items():
-            v["raised"] = v["tip"][2] - g > RAISED_BL * body_length
+            length = M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])
+            v["raised"] = v["tip"][2] - g > RAISED_SHARE * length
         up_legs = sorted(c for c, v in leg_info.items() if v["raised"])
         if up_legs and len(up_legs) < len(leg_info):
             notes.append("held off the ground in the model, ride with the body and do not walk: "
