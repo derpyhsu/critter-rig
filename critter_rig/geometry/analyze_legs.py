@@ -260,11 +260,38 @@ def _attach(exit_, core, skin_w, half_width):
     return root
 
 
-def _split(t, depth, solid, grid, vkey, adj, pos):
+def _blobs(cells, grid):
+    """26-connected groups of voxel cells, biggest first."""
+    nz, ny = grid.n[2], grid.n[1]
+    left, out = set(cells), []
+    while left:
+        seed = left.pop()
+        blob, stack = {seed}, [seed]
+        while stack:
+            i, j, k = _ijk(stack.pop(), grid)
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    for dk in (-1, 0, 1):
+                        ii, jj, kk = i + di, j + dj, k + dk
+                        if ii < 0 or jj < 0 or kk < 0 or jj >= ny or kk >= nz:
+                            continue
+                        c = (ii * ny + jj) * nz + kk
+                        if c in left:
+                            left.discard(c)
+                            blob.add(c)
+                            stack.append(c)
+        out.append(blob)
+    return sorted(out, key=len, reverse=True)
+
+
+def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
     """Body = balls around voxels at least t deep; legs = long groups of the
     vertices outside it. Returns (core, body cells, body vertices, legs,
-    short groups) or None."""
+    short groups) or None. Cells in `drop` (thick limbs found on a first
+    pass) never count as body."""
     core = {c for c, d in depth.items() if d >= t}
+    if drop:
+        core -= drop
     if not core:
         return None
     core = sorted(core)
@@ -349,7 +376,10 @@ def _symmetry_axis(A, U, c, legs, size, step_deg=3):
 
 # --- main ----------------------------------------------------------------------------
 
-def analyze(mesh, up=(0.0, 0.0, 1.0)):
+LIMB_BLOB_OUT = 1.0   # a deep blob centered beyond the main blob's side is a limb
+
+
+def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None):
     U = M.normalize(up)
     pos = mesh.positions
     lo = tuple(min(p[i] for p in pos) for i in range(3))
@@ -374,12 +404,12 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     # above them and split again: thick legs (a real spider's femurs) would
     # otherwise count as body and the legs found would start at the knee.
     t = max(3, int(round(0.4 * dmax)))
-    split = _split(t, depth, solid, grid, vkey, adj, pos)
+    split = _split(t, depth, solid, grid, vkey, adj, pos, _limbs)
     if split is None:
         # A flat body (a huntsman spider) is only a few cells deep, so the
         # first threshold can leave no core at all or join the legs up:
         # try deeper ones and keep the one that finds the most legs.
-        tries = [(tt, _split(tt, depth, solid, grid, vkey, adj, pos)) for tt in range(t + 1, dmax)]
+        tries = [(tt, _split(tt, depth, solid, grid, vkey, adj, pos, _limbs)) for tt in range(t + 1, dmax)]
         tries = [(tt, sp) for tt, sp in tries if sp is not None]
         if not tries:
             return None
@@ -387,7 +417,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     leg_depth = max((depth.get(vkey[v], 0) for g in split[3] for v in g["v"]), default=0)
     t2 = min(dmax - 1, max(t, leg_depth + 2))
     if t2 > t:
-        again = _split(t2, depth, solid, grid, vkey, adj, pos)
+        again = _split(t2, depth, solid, grid, vkey, adj, pos, _limbs)
         if again is not None and len(again[3]) >= MIN_LEGS:
             t, split = t2, again
     core, body_cells, body_v, legs, shorts = split
@@ -428,6 +458,27 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     y = A
     z = U
     x = M.cross(y, z)
+    if _limbs is None:
+        # A thick limb (a crab's claw: its palm is as deep as the body) shows
+        # up as a separate deep blob beside the body. Counted as body it cuts
+        # the limb into stubs; take it out and look again. Blobs on the
+        # midline (a spider's abdomen behind its waist) stay body.
+        blobs = _blobs(core, grid)
+        if len(blobs) > 1:
+            main = [_center(k, grid) for k in blobs[0]]
+            mc = tuple(sum(p[i] for p in main) / len(main) for i in range(3))
+            side = max(abs(M.dot(M.sub(p, mc), x)) for p in main)
+            out = set()
+            for b in blobs[1:]:
+                bc = [_center(k, grid) for k in b]
+                cb = tuple(sum(p[i] for p in bc) / len(bc) for i in range(3))
+                if abs(M.dot(M.sub(cb, mc), x)) > LIMB_BLOB_OUT * side:
+                    out |= b
+            if out:
+                again = analyze(mesh, up, _limbs=out)
+                if again is not None:
+                    again.notes.append("a thick part beside the body taken as a limb (a claw?)")
+                    return again
     skin_w = t * grid.h                 # the core sits this far inside the surface
     ts = [M.dot(M.sub(p, c), y) for p in bp]
     # Body ends from the mesh itself: vertices close to the body's centerline
