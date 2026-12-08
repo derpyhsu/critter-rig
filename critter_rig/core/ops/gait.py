@@ -151,6 +151,12 @@ def step(x, duty):
     return -0.5 + 0.5 * (1.0 - math.cos(math.pi * s)), math.sin(math.pi * s)
 
 
+def walking(skeleton):
+    """Leg chains that walk: every leg but those held off the ground."""
+    raised = getattr(skeleton, "raised", set())
+    return [c for c in (skeleton.leg_chains("legs") or []) if c not in raised]
+
+
 def travel_speed(p, fps, frames, skeleton=None):
     """How fast the body moves for this gait track: (BL per second, degrees
     per second). For in_place clips the engine should move or turn the object
@@ -161,12 +167,12 @@ def travel_speed(p, fps, frames, skeleton=None):
     if d in _MOVE:
         stride = p.get("stride", 0.25)
         if skeleton is not None:
-            stride = fitted_stride(skeleton, skeleton.leg_chains("legs") or [], d, stride)
+            stride = fitted_stride(skeleton, walking(skeleton), d, stride)
         return stride / p.get("duty", 0.65) * per_cycle, 0.0
     sign = 1.0 if d == "turn_left" else -1.0
     turn = p.get("turn_deg", 30)
     if skeleton is not None:
-        turn = fitted_turn(skeleton, skeleton.leg_chains("legs") or [], turn, p.get("duty", 0.65))
+        turn = fitted_turn(skeleton, walking(skeleton), turn, p.get("duty", 0.65))
     return 0.0, sign * turn * per_cycle
 
 
@@ -174,10 +180,11 @@ def travel_speed(p, fps, frames, skeleton=None):
              "Walk, run or turn on legs: feet plant, slide back under the body and step forward. "
              "Feet are placed with IK. in_place clips stay at the origin; free clips travel.")
 def evaluate(ctx, p, frame):
-    legs = ctx.skeleton.leg_chains(p["target"]) or []
+    raised = getattr(ctx.skeleton, "raised", set())
+    legs = [c for c in (ctx.skeleton.leg_chains(p["target"]) or []) if c not in raised]
     if not legs:
         return {}
-    every = ctx.skeleton.leg_chains("legs")
+    every = walking(ctx.skeleton)
     n_pairs = max(int(c[5:]) for c in every)
     t = frame / ctx.frames
     free = ctx.root_policy == "free"

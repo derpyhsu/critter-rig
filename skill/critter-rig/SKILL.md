@@ -73,6 +73,7 @@ Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit
 - `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
 - Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`, `body_ground`, `airborne`, `knee_angle`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
 - The pipeline keeps the creature on the ground for you: when no foot is planted it rests on its lowest point, and the body is never pushed into the floor (report: `settled_bl`). So don't tune `translate` heights per creature to make a fall land. Jumps and drops from the air: set `"airborne": true` on the clip, or settling pulls it back down.
+- Limbs held off the ground in the model (claws, a mantis's front legs) are listed in the report notes: they ride with the body and `gait` skips them. Move them with `reach` (wave a claw, snap) or `leg_curl`.
 - Strides, turns and raised legs are fitted to each leg's reach automatically (the report says so). Body moves (translate, rotate, shake) are not: on short or straight legs keep them small.
 
 After a change, show the user the diff, not the whole file.

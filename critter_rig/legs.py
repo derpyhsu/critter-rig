@@ -69,6 +69,8 @@ def plant(ev, rig):
             target_w = M.add(stand, M.scale(offset, bl))
             target = _to_root(root, target_w)
             lx, ly, lz, w = limbs.get(chain, (0.0, 0.0, 0.0, 0.0))
+            if leg.get("raised"):
+                w = 1.0          # held up (a claw): rides with the body
             if w > 0.0 or lx or ly or lz:
                 # Carried by the body: the rest foothold (plus the limb offset)
                 # follows the leg's parent bone, blended in by w.
@@ -462,7 +464,7 @@ def travel(ev):
     out = {"direction": direction, "bl_per_s": round(speed, 4), "deg_per_s": round(turn, 3),
            "root_policy": ev.clip["root_policy"]}
     asked = tracks[0].get("stride", 0.25)
-    used = gait.fitted_stride(ev.skeleton, ev.skeleton.leg_chains("legs") or [], direction, asked)
+    used = gait.fitted_stride(ev.skeleton, gait.walking(ev.skeleton), direction, asked)
     if used < asked - 1e-9:
         out["stride_fitted"] = f"{asked} -> {used:.3f} BL (the legs cannot reach further)"
     return out

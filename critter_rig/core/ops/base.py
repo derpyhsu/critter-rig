@@ -88,7 +88,7 @@ class Skeleton:
     lengths: {chain_name: length in BL}
     """
 
-    def __init__(self, chains, lengths, feet=None, reach=None):
+    def __init__(self, chains, lengths, feet=None, reach=None, raised=None):
         self.chains = {}
         self.lengths = dict(lengths)
         # Legged creatures: rest foot (leg tip) per leg chain, in BL, creature
@@ -97,6 +97,9 @@ class Skeleton:
         # Legged creatures: (root, longest reach, folded reach) per leg chain,
         # in BL, so ops can keep feet within reach.
         self.reach = dict(reach or {})
+        # Legged creatures: legs held off the ground (claws): they ride with
+        # the body and take no steps.
+        self.raised = set(raised or ())
         self.bones = [BoneInfo("root", "root", 0.0, 0)]
         # Fixed order: root, spine, then the other chains by name. Parents
         # always come before children (fins hang off the spine).

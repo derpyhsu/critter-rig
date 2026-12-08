@@ -171,6 +171,7 @@ def allocate(fins_present, thresholds, fin_bones=1):
 
 
 STANCE_MAX = 0.8   # a standing leg spans at most this share of its length
+RAISED_BL = 0.5    # a leg whose tip is this far above the ground (BL) is held up, not walked on
 
 
 def _stance(leg):
@@ -348,9 +349,23 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         chains[chain] = [k / n for k in range(n)]
         lengths[chain] = M.dist(a, b) / body_length
 
+    # Limbs held up off the ground in the model (a crab's claws, a mantis's
+    # raptorial legs, a leg lifted in the scan) do not walk: they ride with
+    # the body and stay out of the gait (spec-v0.2-legs §6.3).
+    if leg_info:
+        g = markers["mk_ground"][2] if "mk_ground" in markers else min(v["tip"][2] for v in leg_info.values())
+        for c, v in leg_info.items():
+            v["raised"] = v["tip"][2] - g > RAISED_BL * body_length
+        up_legs = sorted(c for c, v in leg_info.items() if v["raised"])
+        if up_legs and len(up_legs) < len(leg_info):
+            notes.append("held off the ground in the model, ride with the body and do not walk: "
+                         + ", ".join(up_legs))
+        elif up_legs:
+            for v in leg_info.values():
+                v["raised"] = False          # every foot up: the scan floats, they all walk
     stance_notes = []
     for c, v in sorted(leg_info.items()):
-        v["stance"] = _stance(v)
+        v["stance"] = v["tip"] if v.get("raised") else _stance(v)
         moved = M.dist(v["stance"], v["tip"]) / body_length
         if moved > 1e-6:
             stance_notes.append(f"{c} {moved:.3f}")
@@ -362,7 +377,8 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
                  (M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])) / body_length,
                  abs(M.dist(v["root"], v["knee"]) - M.dist(v["knee"], v["tip"])) / body_length)
              for c, v in leg_info.items()}
-    skeleton = Skeleton(chains, lengths, feet, reach)
+    skeleton = Skeleton(chains, lengths, feet, reach,
+                        raised={c for c, v in leg_info.items() if v.get("raised")})
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]

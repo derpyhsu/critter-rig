@@ -683,3 +683,37 @@ class LegBendTest(unittest.TestCase):
         ev = legsmod.plant(evaluate(clip, r.skeleton), r)
         for row in ev.legs["leg_L1"]:
             self.assertLess(M.dist(row["tip"], row["target"]) / bl, 1e-6)
+
+
+class RaisedLimbTest(unittest.TestCase):
+    """Limbs held off the ground (claws) ride with the body (spec-v0.2-legs §6.3)."""
+
+    def _rig(self):
+        th = pipeline.load_thresholds()
+        _, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        # lift leg_L1's foot well off the ground: a claw held up
+        r, k, t = (mk[f"mk_leg_L1_{p}"] for p in ("root", "knee", "tip"))
+        g = mk["mk_ground"][2]
+        mk["mk_leg_L1_tip"] = (t[0], t[1], g + 0.7 * bl)
+        mk["mk_leg_L1_knee"] = (k[0], k[1], g + 0.9 * bl)
+        mk.pop("mk_leg_L1_ankle", None)
+        mk.pop("mk_leg_L1_hip", None)
+        return rigmod.build(mk, th, 1, bl), bl
+
+    def test_raised_legs_are_found(self):
+        rig, _ = self._rig()
+        self.assertEqual(rig.skeleton.raised, {"leg_L1"})
+        self.assertTrue(any("ride with the body" in n for n in rig.notes))
+
+    def test_raised_legs_take_no_steps_and_follow_the_body(self):
+        rig, bl = self._rig()
+        clip = _clip("w", [{"op": "gait", "cycles": 1},
+                           {"op": "translate", "dir": "up", "amount": 0.05, "at": [0, 16]}], 32, loop=False)
+        ev = evaluate(clip, rig.skeleton)
+        self.assertTrue(all("leg_L1" not in f for f in ev.feet))
+        self.assertTrue(any("leg_R1" in f for f in ev.feet))
+        ev = legsmod.plant(ev, rig)
+        self.assertFalse(any(r["planted"] for r in ev.legs["leg_L1"]))
+        # carried: the claw tip rises with the body
+        self.assertGreater(ev.legs["leg_L1"][16]["tip"][2] - ev.legs["leg_L1"][0]["tip"][2], 0.03 * bl)
