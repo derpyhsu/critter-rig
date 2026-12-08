@@ -107,7 +107,14 @@ def plant(ev, rig):
             side = ik.knee_side(head, s.knee, s.tip) or pole
             upper, lower = LEG_SPLITS[len(idx)]
             up_r, low_r = ik.leg_frames(head, s.knee, s.tip, side)
-            frames = [up_r] * len(upper) + [low_r] * len(lower)
+            # Each group of bones (above / below the knee) turns as one rigid
+            # piece: a bone set along a bend keeps its angle to the others.
+            g_up, g_low = leg.get("groups", (None, None))
+            frames = []
+            for k, i in enumerate(idx):
+                pose_r, rest_g = (up_r, g_up) if k < len(upper) else (low_r, g_low)
+                frames.append(pose_r if rest_g is None else
+                              M.mat3_mul(M.mat3_mul(pose_r, M.mat3_transpose(rest_g)), rig.joints[i].rot))
             parent_w = r_parent
             for k, i in enumerate(idx):
                 local_r = M.mat3_mul(M.mat3_transpose(parent_w), frames[k])

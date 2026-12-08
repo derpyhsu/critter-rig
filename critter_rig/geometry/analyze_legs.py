@@ -219,6 +219,33 @@ def _centerline(comp, dist, pos, n=24):
     return line, far
 
 
+BEND_MIN_BL = 0.01   # a leg piece bowing less than this is straight: no bend marker
+
+
+def _bend(points, lo, hi, bl):
+    """The point of a leg piece (a polyline from one joint to the next) that
+    bows furthest from the straight line between its ends, if it lies lo..hi
+    of the way along and bows at least BEND_MIN_BL; else None."""
+    if len(points) < 3:
+        return None
+    a, b = points[0], points[-1]
+    seg = [M.dist(p, q) for p, q in zip(points, points[1:])]
+    total = sum(seg)
+    if total <= 0.0:
+        return None
+    best, best_d, acc = None, BEND_MIN_BL * bl, 0.0
+    for i in range(1, len(points) - 1):
+        acc += seg[i - 1]
+        if not lo <= acc / total <= hi:
+            continue
+        ab = M.sub(b, a)
+        t = max(0.0, min(1.0, M.dot(M.sub(points[i], a), ab) / max(M.dot(ab, ab), 1e-12)))
+        d = M.dist(points[i], M.add(a, M.scale(ab, t)))
+        if d > best_d:
+            best, best_d = points[i], d
+    return best
+
+
 def _attach(exit_, core, skin_w, half_width):
     """Where a leg is hinged on the body: on the surface of the body core
     (core + its skin) facing the point where the leg leaves the body, but not
@@ -464,10 +491,16 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     def place(g):
         line = [to(p) for p in g["line"]]
         exit_, tip = line[0], line[-1]
-        mid = line[int(0.15 * len(line)):max(int(0.15 * len(line)) + 1, int(0.8 * len(line)))]
-        knee = max(mid, key=lambda p: p[2])
+        lo_i = int(0.15 * len(line))
+        hi_i = max(lo_i + 1, int(0.8 * len(line)))
+        k_i = max(range(lo_i, hi_i), key=lambda i: line[i][2])
+        knee = line[k_i]
         root = _attach(exit_, body_c, skin_w, half_width)
         l1, l2 = M.dist(root, knee), M.dist(knee, tip)
+        # Where the leg really bends between its joints: real legs arch, and
+        # a bone straight from knee to tip cuts across the arch, off the leg.
+        ankle = _bend(line[k_i:], 0.3, 0.85, bl)
+        hip = _bend(line[:k_i + 1], 0.2, 0.8, bl)
         if not 0.15 <= l1 / max(l1 + l2, 1e-12) <= 0.7:
             # A leg mostly hidden (under the body, against another leg) shows
             # only its end, so its highest point says little: put the knee
@@ -475,7 +508,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
             span = M.dist(root, tip)
             k = M.lerp(root, tip, 0.4)
             knee = (k[0], k[1], k[2] + 0.15 * span)
-        return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > 0 else "R", "line": line}
+            ankle = hip = None
+        return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > 0 else "R", "line": line,
+                "ankle": ankle, "hip": hip}
 
     placed, midline = [], 0
     for g in legs:
@@ -529,6 +564,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
             mk[f"mk_{name}_root"] = {"pos": leg["root"], "confidence": conf, "confirmed": False}
             mk[f"mk_{name}_knee"] = {"pos": leg["knee"], "confidence": knee_conf, "confirmed": False}
             mk[f"mk_{name}_tip"] = {"pos": leg["tip"], "confidence": conf, "confirmed": False}
+            for part in ("ankle", "hip"):
+                if leg.get(part) is not None:
+                    mk[f"mk_{name}_{part}"] = {"pos": leg[part], "confidence": knee_conf, "confirmed": False}
     # The ground is under the lowest foot: a scanned specimen's feet are not
     # all at one height, and no foot may start below the ground.
     ground = min(p["tip"][2] for p in placed)

@@ -521,7 +521,9 @@ class LegDetectionTest(unittest.TestCase):
             an = analyze_legs.analyze(mesh)
             self.assertIsNotNone(an, kind)
             want = {k for k in truth["markers"] if k.startswith("mk_leg_")}
-            self.assertEqual({k for k in an.markers if k.startswith("mk_leg_")}, want, kind)
+            # hip / ankle are optional bend markers on curved legs
+            found = {k for k in an.markers if k.startswith("mk_leg_") and not k.endswith(("_hip", "_ankle"))}
+            self.assertEqual(found, want, kind)
             for part, e in self.errors(an, truth).items():
                 self.assertLess(e, TOL[part], (kind, part, e))
             low = [k for k, v in an.markers.items() if v["confidence"] < 0.7]
@@ -650,3 +652,34 @@ class GroundContactTest(unittest.TestCase):
         self.assertFalse(r["ok"])
         Ev.legs["leg_L1"][0]["tip"] = (1.0, 0.0, 0.0)
         self.assertTrue(legsmod.knee_angle(Ev(), None, th)["ok"])
+
+
+class LegBendTest(unittest.TestCase):
+    """Bones follow a curved leg (spec-v0.2-legs §6.1)."""
+
+    def test_bend_point_is_where_the_piece_bows(self):
+        pts = [(0.0, float(i), 4.0 * (i / 10) * (1 - i / 10)) for i in range(11)]
+        b = analyze_legs._bend(pts, 0.3, 0.85, 1.0)
+        self.assertIsNotNone(b)
+        self.assertAlmostEqual(b[1], 5.0, delta=1.01)
+        straight = [(0.0, float(i), 0.0) for i in range(11)]
+        self.assertIsNone(analyze_legs._bend(straight, 0.3, 0.85, 1.0))
+
+    def test_bent_bones_follow_the_markers_and_ik_keeps_them_rigid(self):
+        th = pipeline.load_thresholds()
+        mesh, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        root, knee, tip = (mk[f"mk_leg_L1_{p}"] for p in ("root", "knee", "tip"))
+        ankle = M.add(M.lerp(knee, tip, 0.6), (0.0, 0.0, 0.05 * bl))
+        mk["mk_leg_L1_ankle"] = ankle
+        r = rigmod.build(mk, th, 1, bl)
+        idx = [i for i, j in enumerate(r.joints) if j.chain == "leg_L1"]
+        self.assertLess(M.dist(r.joints[idx[2]].pos, ankle), 1e-9)
+        # the last bone points at the tip
+        y = M.mat3_column(r.joints[idx[2]].rot, 1)
+        self.assertGreater(M.dot(y, M.normalize(M.sub(tip, ankle))), 0.999999)
+        # a body move with planted feet: the foot stays on its foothold
+        clip = _clip("bob", [{"op": "body_bob", "height": 0.05, "cycles": 1}], 30)
+        ev = legsmod.plant(evaluate(clip, r.skeleton), r)
+        for row in ev.legs["leg_L1"]:
+            self.assertLess(M.dist(row["tip"], row["target"]) / bl, 1e-6)

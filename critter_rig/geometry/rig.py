@@ -234,17 +234,34 @@ def allocate_legged(n_legs, fins_present, thresholds):
     return spine, leg_bones, fins, notes
 
 
-def _leg_points(root, knee, tip, n):
+def _leg_points(root, knee, tip, n, hip=None, ankle=None):
+    """Every bone's head, then the tip (n + 1 points). A leg split into two
+    bones above or below the knee puts the split where the leg bends (the
+    hip / ankle markers) when there is one, else along the straight line."""
     upper, lower = LEG_SPLITS[n]
     pts, acc = [root], 0.0
     for f in upper:
         acc += f
-        pts.append(M.lerp(root, knee, acc))
+        pts.append(hip if hip is not None and len(upper) == 2 and acc < 1.0 else M.lerp(root, knee, acc))
+    pts[-1] = knee
     acc = 0.0
     for f in lower:
         acc += f
-        pts.append(M.lerp(knee, tip, acc))
-    return pts          # n + 1 points: every bone's head, then the tip
+        pts.append(ankle if ankle is not None and len(lower) == 2 and acc < 1.0 else M.lerp(knee, tip, acc))
+    pts[-1] = tip
+    return pts
+
+
+def _bone_rot(a, b, group):
+    """A leg bone's rest frame: Y from a to b, X the hinge of its group (the
+    leg_frames rotation of the straight piece it belongs to)."""
+    y = M.normalize(M.sub(b, a))
+    hx = M.mat3_column(group, 0)
+    x = M.sub(hx, M.scale(y, M.dot(hx, y)))
+    if M.norm(x) < 1e-9:
+        return group
+    x = M.normalize(x)
+    return M.mat3_from_columns(x, y, M.cross(x, y))
 
 
 # --- build ---------------------------------------------------------------------
@@ -292,7 +309,8 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             if M.dist(root, tip) < 1e-6 or M.dist(root, knee) < 1e-6 or M.dist(knee, tip) < 1e-6:
                 raise RigError(f"{chain}: root, knee and tip markers must be apart")
             side = ik.knee_side(root, knee, tip) or up
-            pts = _leg_points(root, knee, tip, leg_bones)
+            pts = _leg_points(root, knee, tip, leg_bones,
+                              markers.get(f"mk_{chain}_hip"), markers.get(f"mk_{chain}_ankle"))
             seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
             total = sum(seg)
             f, _ = project(line, root)
@@ -303,12 +321,13 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             for k in range(leg_bones):
                 us.append(acc / total)
                 acc += seg[k]
-                rot = upper_rot if k < n_upper else lower_rot
+                rot = _bone_rot(pts[k], pts[k + 1], upper_rot if k < n_upper else lower_rot)
                 joints.append(Joint(f"{chain}_{k:02d}", parent, chain, us[-1], pts[k], rot))
                 parent = len(joints) - 1
             chains[chain] = us
             lengths[chain] = total / body_length
-            leg_info[chain] = {"root": root, "knee": knee, "tip": tip, "side": side}
+            leg_info[chain] = {"root": root, "knee": knee, "tip": tip, "side": side,
+                               "groups": (upper_rot, lower_rot)}
             continue
         n = fins[chain]
         if chain == "tail_fin":
