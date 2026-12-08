@@ -13,7 +13,8 @@ from ..core import mathutil as M
 from ..core.ops.base import Skeleton
 
 FIN_CHAINS = ("fin_L", "fin_R", "fin_D", "fin_V")
-LEGGED_DEFAULT = {"max": 27, "spine_max": 2, "spine_min": 1, "leg_bones": 3}
+INSECT_LEGS = 6        # more legs than this: an arachnid or crab, two body parts
+LEGGED_DEFAULT = {"max": None, "spine_max": 2, "spine_min": 1, "leg_bones": 3}
 DEFAULT_THRESHOLDS = {
     "bones": {"max": 16, "spine_max": 10, "spine_min": 5, "fin_max_per_chain": 3,
               "legged": dict(LEGGED_DEFAULT)},
@@ -220,36 +221,50 @@ def legs_in(markers):
 
 def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
     """Bone counts for a legged creature (spec-v0.2-legs §4.3). Legs are never
-    dropped: a missing leg is a visible error, not a performance trade."""
+    dropped: a missing leg is a visible error, not a performance trade.
+
+    With no cap ("max" unset, the default) the count follows the creature:
+    every leg gets the profile's leg bones and the body one bone per segment
+    the analysis found (up to spine_segments_max). A cap (--max-bones) cuts
+    legs to 2 bones, then fins, then the body, and fails if that is not
+    enough."""
     lb = dict(LEGGED_DEFAULT)
     lb.update(thresholds["bones"].get("legged", {}))
+    cap = lb.get("max")
     notes = []
     spine = min(lb["spine_max"], 2)
     # More than two body bones only where the analysis found that many body
-    # segments (a mantis: head, prothorax, thorax, abdomen) and the budget
-    # has room after the legs.
+    # segments (a mantis: head, prothorax, thorax, abdomen).
     spine_up = min(lb.get("spine_segments_max", lb["spine_max"]), 1 + n_splits)
+    if n_legs > INSECT_LEGS:
+        # Spiders, scorpions and crabs have two body parts (prosoma and
+        # abdomen): the extra cuts the analysis offers (a "neck" ahead of
+        # the first pair) are not joints on them.
+        spine_up = min(spine_up, 2)
     leg_bones = min(max(lb["leg_bones"], 2), max(LEG_SPLITS))
     fins = {f: 1 for f in fins_present}
 
     def total():
         return 1 + spine + leg_bones * n_legs + sum(fins.values())
 
-    if total() > lb["max"] and leg_bones > 2:
+    def over():
+        return cap is not None and total() > cap
+
+    if over() and leg_bones > 2:
         leg_bones = 2
         notes.append("legs cut to 2 bones each to fit the bone budget")
     for small in ("fin_D", "fin_V", "tail_fin", "fin_L", "fin_R"):
-        if total() > lb["max"] and small in fins:
+        if over() and small in fins:
             del fins[small]
             notes.append(f"{small} merged into the body (no own bone) to fit the bone budget")
-    while total() > lb["max"] and spine > lb["spine_min"]:
+    while over() and spine > lb["spine_min"]:
         spine -= 1
     if spine < min(lb["spine_max"], 2):
         notes.append(f"body cut to {spine} bones to fit the bone budget")
-    while spine >= 2 and spine < spine_up and total() < lb["max"]:
+    while spine >= 2 and spine < spine_up and (cap is None or total() < cap):
         spine += 1
-    if total() > lb["max"]:
-        raise RigError(f"needs {total()} bones even after cuts; legged budget is {lb['max']}")
+    if over():
+        raise RigError(f"needs {total()} bones even after cuts; legged budget is {cap}")
     return spine, leg_bones, fins, notes
 
 

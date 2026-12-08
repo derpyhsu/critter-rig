@@ -44,6 +44,7 @@ def load_thresholds(path=None, profile=None, max_bones=None, max_influences=None
     if max_bones is not None:
         b = th["bones"]
         b["max"] = max_bones
+        b.setdefault("legged", {})["max"] = max_bones
         b["spine_max"] = min(b["spine_max"], max(b["spine_min"], max_bones - 1))
         b["spine_min"] = min(b["spine_min"], b["spine_max"])
     if max_influences is not None:

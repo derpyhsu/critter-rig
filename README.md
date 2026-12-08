@@ -36,7 +36,7 @@ model.glb ──▶ markers ──▶ skeleton ──▶ skin weights ──▶ 
 - **Legs that stay planted.** 2-bone IK baked into plain keys: feet stay on the ground while the body bobs, turns or gets hit. Strides, turns and raised legs are fitted to how far each leg can reach; legs modelled straight (a beetle's) stand a little closer in so the knees can bend.
 - **Checks on every clip.** Loop seams, joint limits, root motion policy, key reduction error, scale leaking into child bones, and a read-back of the exported file. Legged clips also check foot slip, feet and knees through the floor, legs out of reach, knees flipping and legs tangling. The rig is checked too: bone budget, bones per vertex, and skin weights that flip between neighbouring vertices (creases at fin roots).
 - **Made for real scans.** Colour cards and other stray parts are dropped, the head-tail axis comes from the legs' mirror symmetry (a crab is wider than long), horns are not taken for legs, and legs hidden under the body or against each other are found from their stubs. Everything it guessed is listed in the report.
-- **Performance profiles.** `mobile_low`, `mobile`, `hero` set bone budget, bones per vertex and key tolerance; the rig shrinks to fit and says what it cut.
+- **Performance profiles.** `mobile_low`, `mobile`, `hero` set bone budget, bones per vertex and key tolerance; the rig shrinks to fit and says what it cut. Legged creatures have no fixed cap: every leg gets the profile's bones (a 10-legged crab gets 30 bones on `mobile`); `--max-bones` sets one.
 - **A viewer.** three.js page with playback, markers, per-clip checks and one-click MP4 export.
 
 ## Quick start

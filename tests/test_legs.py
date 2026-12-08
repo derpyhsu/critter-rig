@@ -144,8 +144,23 @@ class LegRigTest(unittest.TestCase):
             self.assertEqual(len([j for j in r.joints if j.chain == "leg_L1"]), per_leg, profile)
             self.assertEqual(len(r.legs), 8)
 
-    def test_ten_legs_are_cut_to_two_bones_not_dropped(self):
+    def test_bone_count_follows_the_creature(self):
+        """No cap by default: ten legs get the profile's three bones each, not
+        a budget sized for eight."""
         _, _, _, r = _built("crab")
+        self.assertEqual(len(r.legs), 10)
+        self.assertTrue(all(len([j for j in r.joints if j.chain == c]) == 3 for c in r.legs))
+        self.assertNotIn("legs cut to 2 bones each to fit the bone budget", r.notes)
+
+    def test_max_bones_caps_legged_too(self):
+        th = pipeline.load_thresholds(max_bones=27)
+        self.assertEqual(th["bones"]["legged"]["max"], 27)
+
+    def test_ten_legs_are_cut_to_two_bones_not_dropped(self):
+        th = pipeline.load_thresholds()
+        th["bones"]["legged"]["max"] = 27
+        mesh, markers, bl, _, _ = pipeline.prepare(kind="crab")
+        r = rigmod.build({k: v["pos"] for k, v in markers.items()}, th, 1, bl)
         self.assertEqual(len(r.legs), 10)
         self.assertTrue(all(len([j for j in r.joints if j.chain == c]) == 2 for c in r.legs))
         self.assertIn("legs cut to 2 bones each to fit the bone budget", r.notes)

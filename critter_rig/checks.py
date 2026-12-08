@@ -60,7 +60,9 @@ def bone_count(rig, th):
     n = len(rig.joints)
     limit = th["bones"]["max"]
     if getattr(rig, "legs", None):
-        limit = th["bones"].get("legged", {}).get("max", limit)
+        limit = th["bones"].get("legged", {}).get("max")
+        if limit is None:       # legged: the count follows the creature (no cap set)
+            return {"ok": True, "value": f"{n} (no cap)"}
     return {"ok": n <= limit, "value": f"{n} / {limit}"}
 
 
