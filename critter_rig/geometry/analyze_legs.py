@@ -445,9 +445,19 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
         # Parts grown out of the thick limbs taken out of the body (a claw,
         # a pedipalp) are limbs, however short: they are held, not walked on.
         near = _dilate(drop, solid, grid, t + 2)
+        parts = [[_center(k, grid) for k in b] for b in _blobs(drop, grid)]
+        cp = [_center(k, grid) for k in core]
         for g in groups:
             if sum(1 for v in g["v"] if vkey[v] in near) >= HELD_SHARE * len(g["v"]):
                 g["held"] = True
+                # The limb starts where its thick part meets the body, not
+                # where the thin end leaves it: run the line back to there.
+                start = g["line"][0]
+                part = min(parts, key=lambda ps: min(M.dist(q, start) for q in ps))
+                base = min(cp, key=lambda k: min(M.dist(q, k) for q in part))
+                if M.dist(base, start) > grid.h:
+                    g["line"] = [base] + g["line"]
+                    g["length"] += M.dist(base, start)
     longest = max(g["length"] for g in groups)
     legs = [g for g in groups if g.get("held") or g["length"] >= LEG_MIN_FRACTION * longest]
     shorts = [g for g in groups if not g.get("held") and g["length"] < LEG_MIN_FRACTION * longest]
