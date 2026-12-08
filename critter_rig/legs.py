@@ -55,6 +55,41 @@ def _sway_footholds(ev, rig, solved):
                if not b.startswith("leg_")):
         return out
     n = len(solved)
+    # How far each body bone has turned (yaw, beyond the root's own turn),
+    # and where along the midline it sits: a foothold turns with the body by
+    # the turn at its own spot, blended between bones, so the feet of
+    # neighbouring bones do not swing into each other at a joint.
+    spine = [i for i, j in enumerate(rig.joints) if j.chain == "spine"]
+
+    def yaw(r):
+        return math.atan2(r[1][1], r[0][1])
+
+    def turns(placed):
+        r0 = M.mat3_mul(placed[0][1], M.mat3_transpose(rig.joints[0].rot))
+        out_ = []
+        for i in spine:
+            r = M.mat3_mul(M.mat3_transpose(r0), placed[i][1])
+            d = yaw(r) - yaw(rig.joints[i].rot)
+            out_.append((d + math.pi) % (2.0 * math.pi) - math.pi)
+        return out_
+
+    def along(pt):
+        """(bone list position, 0..1 within it) of the midline point nearest pt."""
+        best = None
+        for k, i in enumerate(spine):
+            j = rig.joints[i]
+            far = rig.joints[spine[k + 1]].pos if k + 1 < len(spine) else None
+            ln = M.dist(j.pos, far) if far is not None else rig.skeleton.frames.get(j.name, (None, 0.0))[1] * rig.body_length
+            axis = (j.rot[0][1], j.rot[1][1], j.rot[2][1])
+            s_ = M.dot(M.sub(pt, j.pos), axis)
+            f_ = min(1.0, max(0.0, s_ / ln)) if ln > 1e-9 else 0.0
+            off = M.dist(pt, M.add(j.pos, M.scale(axis, f_ * ln)))
+            if best is None or off < best[0]:
+                best = (off, k, f_)
+        return best[1], best[2]
+
+    per_frame = [turns(placed) for _, placed in solved] if spine else []
+    mean_turn = [sum(c) / len(c) for c in zip(*per_frame)] if per_frame else []
     for chain, leg in rig.legs.items():
         feet = [(ev.feet[f] if f < len(ev.feet) else {}).get(chain, (0.0, 0.0, 0.0)) for f in range(n)]
         up = [ft[2] > ON_GROUND for ft in feet]
@@ -63,15 +98,37 @@ def _sway_footholds(ev, rig, solved):
         idx = _chain(rig, chain)
         p = rig.joints[idx[0]].parent
         stand = leg.get("stance", leg["tip"])
+        # the point of the midline beside the hip, carried by its bone
+        j = rig.joints[p]
+        axis = (j.rot[0][1], j.rot[1][1], j.rot[2][1])
+        hip = rig.joints[idx[0]].pos
+        mid = M.add(j.pos, M.scale(axis, M.dot(M.sub(hip, j.pos), axis)))
+        k, f_ = along(mid) if spine else (0, 0.0)
         disp = []
-        for local, placed in solved:
-            r_parent = placed[p][1]
+        for fr, (local, placed) in enumerate(solved):
+            r0 = M.mat3_mul(placed[0][1], M.mat3_transpose(rig.joints[0].rot))
             carried = M.add(placed[p][2], M.mat3_vec(
-                M.mat3_mul(r_parent, M.mat3_transpose(rig.joints[p].rot)), M.sub(stand, rig.joints[p].pos)))
-            # the root's own motion is already in the world foothold
-            by_root = M.add(placed[0][2], M.mat3_vec(
-                M.mat3_mul(placed[0][1], M.mat3_transpose(rig.joints[0].rot)), M.sub(stand, rig.joints[0].pos)))
-            disp.append(M.sub(carried, by_root))
+                M.mat3_mul(placed[p][1], M.mat3_transpose(j.rot)), M.sub(mid, j.pos)))
+            by_root_mid = M.add(placed[0][2], M.mat3_vec(r0, M.sub(mid, rig.joints[0].pos)))
+            # The bone's steady turn (a curled scan straightened) carries the
+            # foot rigidly; the changing turn (the S running down the body) is
+            # blended between bones at the foot's spot.
+            tw = [t - m for t, m in zip(per_frame[fr], mean_turn)]
+            if f_ < 0.5 and k > 0:
+                w = 0.5 + f_
+                turn = tw[k - 1] * (1.0 - w) + tw[k] * w
+            elif f_ >= 0.5 and k + 1 < len(tw):
+                w = f_ - 0.5
+                turn = tw[k] * (1.0 - w) + tw[k + 1] * w
+            else:
+                turn = tw[k]
+            turn += mean_turn[spine.index(p)] if p in spine else 0.0
+            # the whole foothold turns, the step's slide included: a turned
+            # part of the body steps along its own line
+            foot = M.add(stand, M.scale(feet[fr], rig.body_length))
+            off = M.mat3_vec(r0, M.sub(foot, mid))
+            turned = M.mat3_vec(M.rot_z(turn), off)
+            disp.append(M.add(M.sub(carried, by_root_mid), M.sub(turned, off)))
         # The footholds ride the body's own sway, step by step: a foot down
         # stays put along the body but moves sideways with the bend under it
         # (a centipede's legs are too short to hold a fixed spot while the
@@ -309,7 +366,7 @@ def leg_cross(ev, rig, th):
     limit = th["legs"].get("leg_cross_bl", 0.02)
     # Measured against how far apart the feet stand at rest: a centipede's
     # feet stand closer than leg_cross_bl to begin with. Feet may not come
-    # closer than that limit, or than half their rest spacing if that is less.
+    # closer than that limit, or than CROSS_REST of their rest spacing if that is less.
     worst, where, worst_lim = math.inf, "", limit
     for chain in sorted(ev.legs):
         nxt = f"leg_{chain[4]}{int(chain[5:]) + 1}"
@@ -328,7 +385,8 @@ def leg_cross(ev, rig, th):
     return {"ok": worst >= worst_lim, "value": f"closest {worst:.3f} / {worst_lim:.3f} BL ({where})"}
 
 
-CROSS_REST = 0.5     # neighbouring feet keep at least this share of their rest spacing
+CROSS_REST = 0.4     # neighbouring feet keep at least this share of their rest spacing
+                     # (a centipede's S bunches the feet on its inner side)
 
 BODY_SAMPLES = 400
 

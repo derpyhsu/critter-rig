@@ -878,6 +878,45 @@ class ManyLegsTest(unittest.TestCase):
         d = abs(a - b) % 1.0
         self.assertAlmostEqual(min(d, 1.0 - d), 1.0 / gaitmod.WAVE_PAIRS, places=6)
 
+    def test_long_body_slithers_head_to_tail(self):
+        """A many-legged walk bends the body into an S that runs from head to
+        tail and straightens a curled body down the walking line."""
+        from critter_rig.core.ops.base import Skeleton
+        n = 12
+        # a body curled to one side at rest: heading 90 deg + a growing bend
+        frames = {}
+        for i in range(n):
+            a = math.radians(90.0 + 3.0 * i)
+            y = (math.cos(a), math.sin(a), 0.0)
+            z = (0.0, 0.0, 1.0)
+            x = (y[1], -y[0], 0.0)
+            frames[f"spine_{i:02d}"] = (((x[0], y[0], z[0]), (x[1], y[1], z[1]), (x[2], y[2], z[2])), 1.0 / n)
+        sk = Skeleton({"spine": [i / n for i in range(n)]}, {"spine": 1.0}, frames=frames)
+
+        def headings(x):
+            turn = gaitmod.slither(sk, 0.03, 1.25, x)
+            h, out = 0.0, []
+            for i in range(n):
+                h += turn[f"spine_{i:02d}"]
+                out.append(90.0 + 3.0 * i + h)
+            return out
+        still = gaitmod.slither(sk, 0.0, 1.25, 0.0)
+        h, rest_line = 0.0, []
+        for i in range(n):
+            h += still[f"spine_{i:02d}"]
+            rest_line.append(90.0 + 3.0 * i + h)
+        # straightened: the curl (33 deg end to end) is gone
+        self.assertLess(max(rest_line) - min(rest_line), 1.0)
+        # the S: the heading swings both ways, and its crest moves tailwards
+        h0, h1 = headings(0.0), headings(0.08)
+        self.assertGreater(max(h0) - 90.0, 5.0)
+        self.assertLess(min(h0) - 90.0, -5.0)
+        # a moment later the bends sit further down the body: h1 matches h0
+        # shifted towards the tail, not towards the head
+        tailwards = sum((h1[i + 1] - h0[i]) ** 2 for i in range(n - 1))
+        headwards = sum((h1[i] - h0[i + 1]) ** 2 for i in range(n - 1))
+        self.assertLess(tailwards, headwards)
+
     def test_many_legs_get_many_even_body_bones(self):
         th = pipeline.load_thresholds()
         spine, leg_bones, _, _ = rigmod.allocate_legged(40, [], th, 1)

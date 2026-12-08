@@ -23,6 +23,8 @@ from .base import Delta, register_op
 PATTERNS = ("auto", "alternating_tetrapod", "metachronal")
 WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many pairs
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
+SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to two
+STRAIGHTEN_MAX = 15   # straighten a curled scan by at most this many degrees per joint
 LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
 _MOVE = {"forward": (0.0, -1.0, 0.0), "back": (0.0, 1.0, 0.0),
@@ -34,7 +36,7 @@ PARAMS = [
             doc="Whole step cycles in the clip; every leg steps once per cycle."),
     P.Param("pattern", "enum", default="auto", values=PATTERNS,
             doc="alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. "
-                "metachronal: a wave of steps from the back leg to the front, sides half a cycle apart "
+                "metachronal: a wave of steps from the front leg to the back, sides half a cycle apart "
                 "(on a long body several waves, one every 12 pairs). "
                 "auto: tetrapod up to 6 pairs, metachronal for more (a centipede)."),
     P.Param("direction", "enum", default="forward", values=DIRECTIONS,
@@ -50,9 +52,9 @@ PARAMS = [
             doc="Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5."),
     P.Param("bob", "number", default=0.01, minimum=0, maximum=0.2,
             doc="Body dips this much (BL) as each group of feet takes the weight."),
-    P.Param("sway", "number", default=3, minimum=0, maximum=30,
-            doc="Many-legged bodies only (a centipede, over 6 pairs): the S-shaped side-to-side "
-                "wave that runs down the body as it walks, degrees per body bone; 0 for none."),
+    P.Param("sway", "number", default=0.03, minimum=0, maximum=0.2,
+            doc="Many-legged bodies only (a centipede, over 6 pairs): how far (BL) the body swings "
+                "to each side in the snake-like S that runs from head to tail as it walks; 0 for none."),
 ]
 
 
@@ -141,6 +143,63 @@ def fitted_turn(skeleton, chains, turn_deg, duty):
     return best
 
 
+def _heading(rot):
+    """Yaw of a bone's rest direction (its local Y), degrees."""
+    return math.degrees(math.atan2(rot[1][1], rot[0][1]))
+
+
+def slither(skeleton, sway, waves, x):
+    """Yaw per spine bone (degrees) for a long many-legged body walking like a
+    snake: the body is first straightened along its mean heading (a scan
+    curled at rest would otherwise walk in a banana), then bent into a sine
+    of `sway` BL to each side with `waves` bends over its length, the S
+    running from head to tail as x (cycles) grows. Each bone turns by the
+    change of heading from the bone before it, so the body keeps its line."""
+    bones = skeleton.resolve("spine")
+    frames = [skeleton.frames.get(b.name) for b in bones]
+    if len(bones) < 3 or any(f is None for f in frames):
+        return {}
+    rest = [_heading(f[0]) for f in frames]
+    lens = [f[1] for f in frames]
+    total = sum(lens) or 1.0
+    # unwrap, then aim the body down the line it walks along
+    for i in range(1, len(rest)):
+        rest[i] = rest[i - 1] + (rest[i] - rest[i - 1] + 180.0) % 360.0 - 180.0
+    # the line the body walks along: straight back from where it walks to
+    back = (-_MOVE["forward"][0], -_MOVE["forward"][1])
+    mean = math.degrees(math.atan2(back[1], back[0]))
+    mean = rest[0] + (mean - rest[0] + 180.0) % 360.0 - 180.0
+    k = 2.0 * math.pi * waves / total          # radians per BL
+    amp = math.degrees(sway * k)                 # peak heading swing of y = sway*sin(.)
+    want, s = [], 0.0
+    for l in lens:
+        mid = s + 0.5 * l
+        want.append(mean + amp * math.cos(2.0 * math.pi * x - k * mid))
+        s += l
+    # A part wave (1.7 bends) would tilt the whole body back and forth as the
+    # S runs: take out the tilt of the body's best-fit line.
+    xs, ys, px, py = [], [], 0.0, 0.0
+    for w, l in zip(want, lens):
+        a = math.radians(w - mean)
+        xs.append(px + 0.5 * l * math.cos(a))
+        ys.append(py + 0.5 * l * math.sin(a))
+        px, py = px + l * math.cos(a), py + l * math.sin(a)
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    sxx = sum((x_ - mx) ** 2 for x_ in xs) or 1.0
+    tilt = math.degrees(math.atan(sum((x_ - mx) * (y_ - my) for x_, y_ in zip(xs, ys)) / sxx))
+    want = [w - tilt for w in want]
+    out, prev_rest, prev_want = {}, None, None
+    for b, r, w in zip(bones, rest, want):
+        if prev_rest is None:
+            out[b.name] = w - r
+        else:
+            # a sharp curl (a tail bent at rest) is only partly undone
+            fix = max(-STRAIGHTEN_MAX, min(STRAIGHTEN_MAX, prev_rest - r))
+            out[b.name] = (w - prev_want) + fix
+        prev_rest, prev_want = r, w
+    return out
+
+
 def resolve_pattern(pattern, n_pairs):
     """auto: the two-group tetrapod gait for up to MYRIAPOD_PAIRS pairs of
     legs, a metachronal wave for more (adjacent legs of a centipede stepping
@@ -157,6 +216,8 @@ def phase_of(chain, pattern, n_pairs):
     if pattern == "alternating_tetrapod":
         return 0.0 if (side == "L") == (k % 2 == 1) else 0.5
     wave = min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs
+    # Front pairs are ahead in the cycle: the wave runs front to back, as in
+    # a centipede (and with the body's S).
     return ((n_pairs - k) / wave + (0.5 if side == "R" else 0.0)) % 1.0
 
 
@@ -248,14 +309,11 @@ def evaluate(ctx, p, frame):
             root.rot[2] = (1.0 if d == "turn_left" else -1.0) * turn * progress
         out["root"] = root
     many = n_pairs > MYRIAPOD_PAIRS and resolve_pattern(p["pattern"], n_pairs) == "metachronal"
-    if many and p.get("sway", 0) > 0 and d in _MOVE:
-        # The body wriggles as the leg waves run along it: an S that travels
-        # down to the tail, one bend per leg wave, in step with the feet.
-        waves = n_pairs / min(n_pairs, WAVE_PAIRS)
-        for b in ctx.skeleton.resolve("spine"):
-            bd = out.get(b.name) or Delta()
-            bd.rot[2] += p["sway"] * math.sin(2.0 * math.pi * (p["cycles"] * t - waves * b.u))
-            out[b.name] = bd
+    if many and d in _MOVE:
+        for name, a in slither(ctx.skeleton, p["sway"], SLITHER_WAVES, p["cycles"] * t).items():
+            bd = out.get(name) or Delta()
+            bd.rot[2] += a
+            out[name] = bd
     if p["bob"] > 0 and not many:
         # (A many-legged wave always has most feet down: the body glides.
         # A bob per wave would buzz at 10 Hz.)
