@@ -184,6 +184,7 @@ STANCE_MAX = 0.8   # a standing leg spans at most this share of its length
 FLAT_ANKLE = 0.08   # ankle this low (share of leg length) ...
 FLAT_SLOPE = 0.2    # ... and a last bone this level (rise / length): a flat foot
 SEGMENT_MIN = 0.09  # body segments at least this share of the body line
+FOLD_MARGIN_DEG = 5   # steps keep a knee this much more open than the knee check's limit
 RAISED_SHARE = 0.4  # a leg whose tip is higher than this share of its length is held up, not walked on
 
 
@@ -472,7 +473,12 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         end = v["ankle"] if v.get("flat") else v["tip"]
         root = M.add(v["root"], M.sub(v["tip"], end))
         l1, l2 = M.dist(v["root"], v["knee"]), M.dist(v["knee"], end)
-        return (M.scale(root, 1.0 / body_length), (l1 + l2) / body_length, abs(l1 - l2) / body_length)
+        # Folded as far as the knee check allows (plus a margin), not flat
+        # shut: a leg with equal thigh and shin would otherwise fold to 0.
+        k = math.radians(knee_min + FOLD_MARGIN_DEG)
+        folded = math.sqrt(max(0.0, l1 * l1 + l2 * l2 - 2.0 * l1 * l2 * math.cos(k)))
+        return (M.scale(root, 1.0 / body_length), (l1 + l2) / body_length, folded / body_length)
+    knee_min = (thresholds or {}).get("legs", {}).get("knee_min_deg", 20)
     reach = {c: _reach(v) for c, v in leg_info.items()}
     body_frames = {}
     spine_j = [j for j in joints if j.chain == "spine"]

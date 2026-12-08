@@ -427,7 +427,28 @@ def _blobs(cells, grid):
     return sorted(out, key=len, reverse=True)
 
 
+GIANT_PAIR = 0.6      # a pair of legs this much longer than everything else (x their length)...
+FEELER_THIN = 0.5     # a part this much thinner than the legs (median radius) is a feeler
+SPECK_GAP = 4         # voxels: a speck at least this far from the body is on a limb
+SPECK_GROW = 0.25     # ...and taking them out must lengthen a leg this much
+CORE_SPECK = 0.01     # a core blob under this share of the biggest is a thick spot on a limb
 HELD_SHARE = 0.3      # a part with this share of its vertices at a thick limb taken out of the body is that limb
+
+
+def _thickness(g, pos):
+    """Median distance of a group's vertices from its centerline."""
+    line = g["line"]
+    rs = []
+    for v in g["v"]:
+        p = pos[v]
+        best = math.inf
+        for a, b in zip(line, line[1:]):
+            ab = M.sub(b, a)
+            t = max(0.0, min(1.0, M.dot(M.sub(p, a), ab) / max(M.dot(ab, ab), 1e-12)))
+            best = min(best, M.dist(p, M.add(a, M.scale(ab, t))))
+        rs.append(best)
+    rs.sort()
+    return rs[len(rs) // 2] if rs else 0.0
 
 
 def _dilate(cells, allowed, grid, steps):
@@ -472,7 +493,7 @@ def _unfork(legs, shorts, adj, pos):
     return out_legs, shorts
 
 
-def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True):
+def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True, specks=False):
     """Body = balls around voxels at least t deep; legs = long groups of the
     vertices outside it. Returns (core, body cells, body vertices, legs,
     short groups) or None. Cells in `drop` (thick limbs found on a first
@@ -480,6 +501,17 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True):
     core = {c for c, d in depth.items() if d >= t}
     if drop:
         core -= drop
+    # specks: a few deep cells off the body are a thick spot on a limb (a
+    # grasshopper's knee), not body: as body they would cut the leg there.
+    if specks:
+        blobs = _blobs(core, grid)
+        if len(blobs) > 1:
+            big = len(blobs[0])
+            # Only specks well away from the body: crumbs of the body itself
+            # (a thin mantis breaks up into a row of them) stay body.
+            near = _dilate(set(blobs[0]), solid, grid, SPECK_GAP)
+            core = {k for b in blobs
+                    if len(b) >= CORE_SPECK * big or any(c in near for c in b) for k in b}
     if not core:
         return None
     core = sorted(core)
@@ -525,6 +557,18 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None, base=True):
     longest = max(g["length"] for g in groups)
     legs = [g for g in groups if g.get("held") or g["length"] >= LEG_MIN_FRACTION * longest]
     shorts = [g for g in groups if not g.get("held") and g["length"] < LEG_MIN_FRACTION * longest]
+    if len(legs) == 2 and shorts and max(g["length"] for g in shorts) < GIANT_PAIR * longest:
+        # One giant pair (a grasshopper's jumping legs, twice as long as the
+        # rest) makes the other legs look short: measure them against the
+        # longest of the rest, leaving out feelers (antennae), much thinner.
+        ref = max(g["length"] for g in shorts)
+        cand = [g for g in shorts if g["length"] >= LEG_MIN_FRACTION * ref]
+        thick = {id(g): _thickness(g, pos) for g in cand}
+        mid = sorted(thick.values())[len(thick) // 2]
+        cand = [g for g in cand if thick[id(g)] >= FEELER_THIN * mid]
+        if len(legs) + len(cand) >= MIN_LEGS:
+            legs = legs + cand
+            shorts = [g for g in shorts if all(g is not c for c in cand)]
     if len(legs) % 2 == 1 and shorts:
         # Legs come in pairs. An odd count usually means one leg hugs the
         # body (a huntsman's back leg along its abdomen) and only its end
@@ -748,6 +792,15 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
         again = _split(t2, depth, solid, grid, vkey, adj, pos, _limbs, limb_base)
         if again is not None and len(again[3]) >= max(MIN_LEGS, len(split[3])):
             t, split = t2, again
+    # Thick knees: without the deep specks on its limbs as body, a leg cut
+    # at the knee (a grasshopper's jumping leg) grows back its thigh. Kept
+    # only when no leg is lost and some leg grows by a quarter.
+    alt = _split(t, depth, solid, grid, vkey, adj, pos, _limbs, limb_base, specks=True)
+    if alt is not None and len(alt[3]) >= len(split[3]):
+        old_len = sorted(g["length"] for g in split[3])
+        new_len = sorted(g["length"] for g in alt[3])
+        if max(new_len) > (1 + SPECK_GROW) * max(old_len):
+            split = alt
     core, body_cells, body_v, legs, shorts = split
     n_before = len(legs)
     legs, shorts = _unfork(legs, shorts, adj, pos)
