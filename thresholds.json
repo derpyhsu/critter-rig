@@ -29,6 +29,7 @@
   "limits": { "spine_joint_deg": 45, "scale_leak": 0.03 },
   "markers": { "min_confidence": 0.7 },
   "legs": { "foot_slip_bl": 0.005, "ground_bl": 0.002, "key_tolerance_deg": 0.05, "key_tolerance_bl": 0.0005,
-    "leg_cross_bl": 0.02 },
+    "leg_cross_bl": 0.02, "body_ground_bl": 0.01, "airborne_gap_bl": 0.02, "airborne_max_s": 0.2,
+    "knee_min_deg": 20 },
   "roundtrip": { "extra_deg": 0.05 }
 }

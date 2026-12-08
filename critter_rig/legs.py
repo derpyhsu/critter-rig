@@ -158,6 +158,7 @@ def measure_exported(ev, rig, channels):
     Stored as r["tip"], replacing the unreduced measurement: foot_slip is
     about what an engine will show."""
     fps = ev.clip["fps"]
+    ev.world = []
     by = {(j, prop): (t, v) for j, prop, t, v in channels}
     joints = rig.joints
     for f in range(len(ev.frames)):
@@ -181,6 +182,8 @@ def measure_exported(ev, rig, channels):
             ev.legs[chain][f]["tip"] = M.add(head, M.mat3_vec(lin, (0.0, seg, 0.0)))
             idx = _chain(rig, chain)
             ev.legs[chain][f]["knee"] = world[idx[len(LEG_SPLITS[len(idx)][0])]][1]
+            ev.legs[chain][f]["root"] = world[idx[0]][1]
+        ev.world.append(world)
 
 
 # --- checks (spec-v0.2-legs §8) ------------------------------------------------
@@ -244,10 +247,195 @@ def leg_cross(ev, rig, th):
     return {"ok": worst >= limit, "value": f"closest {worst:.3f} / {limit} BL ({where})"}
 
 
-def checks(ev, rig, th):
-    return {"foot_slip": foot_slip(ev, rig, th), "ground_penetration": ground_penetration(ev, rig, th),
-            "leg_reach": leg_reach(ev, rig, th), "knee_flip": knee_flip(ev, rig, th),
-            "leg_cross": leg_cross(ev, rig, th)}
+BODY_SAMPLES = 400
+
+
+def body_samples(mesh, weights, rig, n=BODY_SAMPLES):
+    """Up to n body vertices (not on a leg), each bound to its bones the way
+    the skin binds it: [(rest z, [(joint, weight, offset in the joint's rest
+    frame)])]. Used to follow the body through a clip without skinning the
+    whole mesh."""
+    leg_joints = {i for i, j in enumerate(rig.joints) if j.chain in rig.legs}
+    cand = []
+    for v, (js, ws) in enumerate(zip(weights.joints, weights.weights)):
+        top = max(range(len(ws)), key=lambda k: ws[k])
+        if js[top] not in leg_joints:
+            cand.append(v)
+    if not cand:
+        return []
+    # Keep the lowest vertices for sure (they meet the floor first), then
+    # spread the rest evenly.
+    cand.sort(key=lambda v: mesh.positions[v][2])
+    low = cand[: n // 4]
+    rest = cand[n // 4:]
+    step = max(1, len(rest) // max(1, n - len(low)))
+    out = []
+    for v in low + rest[::step]:
+        p = mesh.positions[v]
+        binds = []
+        for jnt, w in zip(weights.joints[v], weights.weights[v]):
+            if w <= 0:
+                continue
+            j = rig.joints[jnt]
+            binds.append((jnt, w, M.mat3_vec(M.mat3_transpose(j.rot), M.sub(p, j.pos))))
+        out.append((p[2], binds))
+    return out[:n]
+
+
+def _sample_z(root, placed, binds):
+    """World z of one body sample from a pose._solve frame."""
+    p = (0.0, 0.0, 0.0)
+    for jnt, w, off in binds:
+        sigma, r, t = placed[jnt]
+        p = M.add(p, M.scale(M.add(t, M.scale(M.mat3_vec(r, off), sigma)), w))
+    return _to_world(root, p)[2]
+
+
+SETTLE_SMOOTH = 2    # frames: the correction is averaged over +-this many frames
+
+
+def settle(ev, rig, samples):
+    """Keep the creature resting on the ground (spec-v0.2-legs §7.4).
+
+    Per frame, after the legs are planted:
+      - the body never sinks below the floor (the ground, or its own rest
+        height if the scan already sits lower): the root is lifted out;
+      - when no foot is planted (legs folded in, rolling over, playing
+        dead), the creature rests on whatever is lowest, a foot, a knee or
+        its back: the root is moved so that point touches the ground.
+        Clips with "airborne": true (jumps) skip this part.
+    The correction goes into the root's location, then the legs are planted
+    again. Planted feet stay on their footholds; only the leg angles change.
+    Returns the largest correction in BL (0 when nothing moved)."""
+    if not samples or not rig.legs:
+        return 0.0
+    bl = rig.body_length
+    g = rig.ground_z
+    floor = min(g, min(z for z, _ in samples))
+    air = bool(ev.clip.get("airborne"))
+    root_name = next(j.name for j in rig.joints if j.parent is None)
+    solved = pose._solve(ev, rig)
+    want, need = [], []
+    for f, (local, placed) in enumerate(solved):
+        root = _root_xf(local[0])
+        low_body = min(_sample_z(root, placed, b) for _, b in samples)
+        rows = [frames[f] for frames in ev.legs.values()]
+        lift = max(0.0, floor - low_body)        # the least it must move up
+        dz = lift
+        if not air and not any(r["planted"] for r in rows):
+            low = min([low_body] + [min(r["tip"][2], r["knee"][2]) for r in rows])
+            dz = max(g - low, floor - low_body)
+        want.append(dz)
+        # Resting frames: never below the contact point. Others: only out of the floor.
+        need.append(dz if dz != lift else floor - low_body)
+    if max(abs(d) for d in want) < 1e-9:
+        return 0.0
+    # Smooth the correction a little where the contact point jumps (a leg
+    # leaving the ground), but never so the body ends up in the floor.
+    n = len(want)
+    done = []
+    for f in range(n):
+        lo, hi = max(0, f - SETTLE_SMOOTH), min(n, f + SETTLE_SMOOTH + 1)
+        done.append(max(sum(want[lo:hi]) / (hi - lo), need[f]))
+    for f, dz in enumerate(done):
+        if abs(dz) < 1e-12:
+            continue
+        d = ev.frames[f].get(root_name)
+        if d is None:
+            d = Delta()
+            ev.frames[f][root_name] = d
+        d.loc[2] += dz / bl
+    plant(ev, rig)
+    return max(abs(d) for d in done) / bl
+
+
+def _body_low(world, samples):
+    low = math.inf
+    for _, binds in samples:
+        z = 0.0
+        for jnt, w, off in binds:
+            lin, t = world[jnt]
+            z += w * (t[2] + M.dot(lin[2], off))
+        low = min(low, z)
+    return low
+
+
+def body_ground(ev, rig, th, samples):
+    """The body itself must not sink through the floor. The floor here is the
+    ground, or the body's own rest height if the model already sits lower
+    (a belly resting on the ground in the scan)."""
+    if not samples or not getattr(ev, "world", None):
+        return {"ok": True, "value": "no body samples"}
+    bl = rig.body_length
+    floor = min(rig.ground_z, min(z for z, _ in samples))
+    worst, where = 0.0, ""
+    for f, world in enumerate(ev.world):
+        d = (floor - _body_low(world, samples)) / bl
+        if d > worst:
+            worst, where = d, f"@ {f}"
+    limit = th["legs"].get("body_ground_bl", 0.01)
+    return {"ok": worst <= limit, "value": f"{worst:.4f} / {limit} BL" + (f" ({where})" if worst > 1e-6 else "")}
+
+
+def airborne(ev, rig, th, samples):
+    """Something must touch the ground: a foot, a knee or the body. A creature
+    hanging in the air with nothing under it (the floating play-dead flip) is
+    caught here. Clips that really jump set "airborne": true."""
+    if not getattr(ev, "world", None):
+        return {"ok": True, "value": "not measured"}
+    bl = rig.body_length
+    g = rig.ground_z
+    gap_limit = th["legs"].get("airborne_gap_bl", 0.02)
+    max_s = th["legs"].get("airborne_max_s", 0.2)
+    run, longest, start, worst_gap = 0, 0, 0, 0.0
+    for f, world in enumerate(ev.world):
+        rows = [frames[f] for frames in ev.legs.values()]
+        low = min(min(r["tip"][2], r["knee"][2]) for r in rows)
+        if samples:
+            low = min(low, _body_low(world, samples))
+        # A planted foot holds the creature up even where the scan's foothold
+        # sits a little above the lowest one.
+        gap = 0.0 if any(r["planted"] for r in rows) else (low - g) / bl
+        worst_gap = max(worst_gap, gap)
+        run = run + 1 if gap > gap_limit else 0
+        if run > longest:
+            longest, start = run, f - run + 1
+    secs = longest / ev.clip["fps"]
+    allowed = bool(ev.clip.get("airborne"))
+    value = f"longest {secs:.2f} s off the ground / {max_s} s" + (f" (from {start})" if longest else "")
+    if allowed:
+        value += ", clip allows airborne"
+    return {"ok": allowed or secs <= max_s, "value": value}
+
+
+def knee_angle(ev, rig, th):
+    """Inside angle at each knee, from the exported keys: below the limit the
+    leg is folded so flat the mesh crushes."""
+    limit = th["legs"].get("knee_min_deg", 20.0)
+    worst, where = 180.0, ""
+    for chain, frames in sorted(ev.legs.items()):
+        for f, r in enumerate(frames):
+            if "root" not in r:
+                continue
+            a = M.sub(r["root"], r["knee"])
+            b = M.sub(r["tip"], r["knee"])
+            la, lb = math.sqrt(M.dot(a, a)), math.sqrt(M.dot(b, b))
+            if la < 1e-12 or lb < 1e-12:
+                continue
+            ang = math.degrees(math.acos(max(-1.0, min(1.0, M.dot(a, b) / (la * lb)))))
+            if ang < worst:
+                worst, where = ang, f"{chain} @ {f}"
+    return {"ok": worst >= limit, "value": f"tightest {worst:.1f}° / {limit}° ({where})"}
+
+
+def checks(ev, rig, th, body=None):
+    out = {"foot_slip": foot_slip(ev, rig, th), "ground_penetration": ground_penetration(ev, rig, th),
+           "leg_reach": leg_reach(ev, rig, th), "knee_flip": knee_flip(ev, rig, th),
+           "leg_cross": leg_cross(ev, rig, th), "knee_angle": knee_angle(ev, rig, th),
+           "airborne": airborne(ev, rig, th, body)}
+    if body is not None:
+        out["body_ground"] = body_ground(ev, rig, th, body)
+    return out
 
 
 def travel(ev):

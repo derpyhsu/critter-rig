@@ -4,6 +4,7 @@
   "description": "Appears: drops in with legs tucked, lands, unfolds onto its feet.",
   "fps": 30,
   "frames": 24,
+  "airborne": true,
   "tracks": [
     { "op": "translate", "dir": "up", "amount": 0.5, "curve": "linear", "at": [0, 1],
       "return": true, "return_at": [1, 10], "return_curve": "ease_in" },

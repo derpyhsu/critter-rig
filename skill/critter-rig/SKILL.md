@@ -71,7 +71,8 @@ Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit
 - Any leg no op moves stays planted; the body can bob, turn, get hit and the knees take it up. IK is baked into plain bone keys.
 - 走快一點 → more `cycles` or a shorter clip; 步伐大一點 → `stride` (too long fails `leg_reach`); 跑 → `duty` 0.5. `pitch` angle < 0 = nose up.
 - `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
-- Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
+- Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`, `body_ground`, `airborne`, `knee_angle`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
+- The pipeline keeps the creature on the ground for you: when no foot is planted it rests on its lowest point, and the body is never pushed into the floor (report: `settled_bl`). So don't tune `translate` heights per creature to make a fall land. Jumps and drops from the air: set `"airborne": true` on the clip, or settling pulls it back down.
 - Strides, turns and raised legs are fitted to each leg's reach automatically (the report says so). Body moves (translate, rotate, shake) are not: on short or straight legs keep them small.
 
 After a change, show the user the diff, not the whole file.

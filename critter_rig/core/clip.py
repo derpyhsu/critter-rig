@@ -25,6 +25,9 @@ CLIP_FIELDS = {
     "loop": P.Param("loop", "boolean", default=False),
     "root_policy": P.Param("root_policy", "enum", default="in_place", values=("in_place", "free")),
     "seed": P.Param("seed", "integer", default=0, minimum=0, maximum=2**31 - 1),
+    "airborne": P.Param("airborne", "boolean", default=False,
+                        doc="legged clips: the creature really leaves the ground (a jump), so the "
+                            "airborne check allows long stretches with nothing touching it"),
     "tracks": None,
 }
 
@@ -54,7 +57,7 @@ def validate(clip):
         errs.append("description: must be a string")
     if "$schema" in clip and not isinstance(clip["$schema"], str):
         errs.append("$schema: must be a string")
-    for key in ("fps", "frames", "loop", "root_policy", "seed"):
+    for key in ("fps", "frames", "loop", "root_policy", "seed", "airborne"):
         prm = CLIP_FIELDS[key]
         if key in clip:
             errs.extend(prm.check(clip[key], key))
@@ -138,7 +141,7 @@ def _validate_track(track, path, frames, loop):
 def normalize(clip):
     """Copy of a valid clip with every default filled in."""
     out = {"name": clip["name"]}
-    for key in ("fps", "frames", "loop", "root_policy", "seed"):
+    for key in ("fps", "frames", "loop", "root_policy", "seed", "airborne"):
         prm = CLIP_FIELDS[key]
         out[key] = clip.get(key, prm.default)
     if "description" in clip:
@@ -258,6 +261,7 @@ def json_schema():
             "loop": CLIP_FIELDS["loop"].json_schema(),
             "root_policy": CLIP_FIELDS["root_policy"].json_schema(),
             "seed": CLIP_FIELDS["seed"].json_schema(),
+            "airborne": CLIP_FIELDS["airborne"].json_schema(),
             "tracks": {"type": "array", "minItems": 1, "items": {"oneOf": track_schemas}},
         },
         "$defs": {"amp_profile": P.AMP_PROFILE_SCHEMA},

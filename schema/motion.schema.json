@@ -50,6 +50,11 @@
       "maximum": 2147483647,
       "default": 0
     },
+    "airborne": {
+      "type": "boolean",
+      "description": "legged clips: the creature really leaves the ground (a jump), so the airborne check allows long stretches with nothing touching it",
+      "default": false
+    },
     "tracks": {
       "type": "array",
       "minItems": 1,

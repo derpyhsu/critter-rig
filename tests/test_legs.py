@@ -452,9 +452,14 @@ class ReachAndCurlTest(unittest.TestCase):
                                "presets", "legged", "death.json"), encoding="utf-8") as f:
             death = json.load(f)
         plain = dict(death, name="no_turn", tracks=[t for t in death["tracks"] if t["op"] != "knee_turn"])
-        _, by = _run("spider", [death, plain])
+        # airborne: settle only lifts the body out of the floor, so the knees stay in it
+        loose = dict(plain, name="no_turn_air", airborne=True)
+        _, by = _run("spider", [death, plain, loose])
         self.assertTrue(by["death"]["checks"]["ground_penetration"]["ok"])
-        self.assertFalse(by["no_turn"]["checks"]["ground_penetration"]["ok"])
+        self.assertFalse(by["no_turn_air"]["checks"]["ground_penetration"]["ok"])
+        # resting: settle stands it on its knees instead of letting them sink
+        self.assertTrue(by["no_turn"]["checks"]["ground_penetration"]["ok"])
+        self.assertGreater(by["no_turn"].get("settled_bl", 0.0), 0.0)
 
     def test_tangled_legs_are_caught(self):
         a = self.rig.legs["leg_L1"]["stance"]
@@ -574,3 +579,74 @@ class LegDetectionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _measured(kind, clip, settle):
+    """Evaluate, plant, optionally settle, and measure from the full channels."""
+    from critter_rig import pose
+    _, mesh, markers, rig = _built(kind)
+    th = pipeline.load_thresholds()
+    weights = skinmod.compute(mesh, rig, 4, 0.01)
+    body = legsmod.body_samples(mesh, weights, rig)
+    ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+    if settle:
+        legsmod.settle(ev, rig, body)
+    legsmod.measure_exported(ev, rig, pose.channels(ev, rig))
+    return ev, rig, th, body
+
+
+class GroundContactTest(unittest.TestCase):
+    """Settling on the ground, and the checks behind it (spec-v0.2-legs §7.4, §8)."""
+
+    LIFT = [{"op": "leg_curl", "at": [0, 6]},
+            {"op": "translate", "dir": "up", "amount": 0.4, "at": [6, 10]}]
+
+    def test_body_samples_skip_the_legs(self):
+        _, mesh, _, rig = _built("spider")
+        weights = skinmod.compute(mesh, rig, 4, 0.01)
+        body = legsmod.body_samples(mesh, weights, rig)
+        self.assertTrue(0 < len(body) <= legsmod.BODY_SAMPLES)
+        legs = {i for i, j in enumerate(rig.joints) if j.chain in rig.legs}
+        for _, binds in body:
+            top = max(binds, key=lambda b: b[1])
+            self.assertNotIn(top[0], legs)
+
+    def test_floating_with_nothing_underneath_is_caught(self):
+        ev, rig, th, body = _measured("spider", _clip("float", self.LIFT, 30, loop=False), settle=False)
+        self.assertFalse(legsmod.airborne(ev, rig, th, body)["ok"])
+
+    def test_settle_puts_it_back_on_the_ground(self):
+        ev, rig, th, body = _measured("spider", _clip("float", self.LIFT, 30, loop=False), settle=True)
+        self.assertTrue(legsmod.airborne(ev, rig, th, body)["ok"])
+        self.assertTrue(legsmod.body_ground(ev, rig, th, body)["ok"])
+        self.assertTrue(legsmod.ground_penetration(ev, rig, th)["ok"])
+
+    def test_jumps_may_leave_the_ground(self):
+        clip = dict(_clip("jump", self.LIFT, 30, loop=False), airborne=True)
+        ev, rig, th, body = _measured("spider", clip, settle=True)
+        self.assertTrue(legsmod.airborne(ev, rig, th, body)["ok"])
+        self.assertGreater(ev.legs["leg_L1"][20]["tip"][2] - rig.ground_z, 0.1 * rig.body_length)
+
+    def test_body_through_the_floor_is_caught_and_settle_lifts_it(self):
+        sink = _clip("sink", [{"op": "leg_curl", "at": [0, 6]},
+                              {"op": "translate", "dir": "down", "amount": 0.4, "at": [6, 10]}], 30, loop=False)
+        ev, rig, th, body = _measured("spider", sink, settle=False)
+        self.assertFalse(legsmod.body_ground(ev, rig, th, body)["ok"])
+        ev, rig, th, body = _measured("spider", sink, settle=True)
+        self.assertTrue(legsmod.body_ground(ev, rig, th, body)["ok"])
+
+    def test_planted_clips_are_left_alone(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "presets", "legged", "walk.json"), encoding="utf-8") as f:
+            walk = json.load(f)
+        _, by = _run("spider", [walk])
+        self.assertNotIn("settled_bl", by["walk"])
+
+    def test_knee_folded_flat_is_caught(self):
+        class Ev:
+            legs = {"leg_L1": [{"root": (0.0, 0.0, 1.0), "knee": (1.0, 0.0, 1.0), "tip": (0.1, 0.0, 1.05)}]}
+        th = pipeline.load_thresholds()
+        r = legsmod.knee_angle(Ev(), None, th)
+        self.assertFalse(r["ok"])
+        Ev.legs["leg_L1"][0]["tip"] = (1.0, 0.0, 0.0)
+        self.assertTrue(legsmod.knee_angle(Ev(), None, th)["ok"])
