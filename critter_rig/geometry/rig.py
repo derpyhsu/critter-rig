@@ -418,7 +418,9 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         g = markers["mk_ground"][2] if "mk_ground" in markers else min(v["tip"][2] for v in leg_info.values())
         for c, v in leg_info.items():
             length = M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])
-            v["raised"] = v["tip"][2] - g > RAISED_SHARE * length
+            # Held: up in the model, or a thick limb the analysis marked
+            # (a whip scorpion's pedipalps rest low but are not walked on).
+            v["raised"] = v["tip"][2] - g > RAISED_SHARE * length or f"mk_{c}_held" in markers
         up_legs = sorted(c for c, v in leg_info.items() if v["raised"])
         if up_legs and len(up_legs) < len(leg_info):
             notes.append("held off the ground in the model, ride with the body and do not walk: "

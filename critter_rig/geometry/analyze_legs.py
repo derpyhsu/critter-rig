@@ -392,6 +392,23 @@ def _blobs(cells, grid):
     return sorted(out, key=len, reverse=True)
 
 
+HELD_SHARE = 0.3      # a part with this share of its vertices at a thick limb taken out of the body is that limb
+
+
+def _dilate(cells, allowed, grid, steps):
+    """cells grown by `steps` voxel steps inside `allowed`."""
+    out, front = set(cells), list(cells)
+    for _ in range(steps):
+        nxt = []
+        for k in front:
+            for n in grid.neighbors(k):
+                if n in allowed and n not in out:
+                    out.add(n)
+                    nxt.append(n)
+        front = nxt
+    return out
+
+
 def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
     """Body = balls around voxels at least t deep; legs = long groups of the
     vertices outside it. Returns (core, body cells, body vertices, legs,
@@ -424,9 +441,16 @@ def _split(t, depth, solid, grid, vkey, adj, pos, drop=None):
         groups.append({"v": comp, "line": line, "length": length})
     if not groups:
         return None
+    if drop:
+        # Parts grown out of the thick limbs taken out of the body (a claw,
+        # a pedipalp) are limbs, however short: they are held, not walked on.
+        near = _dilate(drop, solid, grid, t + 2)
+        for g in groups:
+            if sum(1 for v in g["v"] if vkey[v] in near) >= HELD_SHARE * len(g["v"]):
+                g["held"] = True
     longest = max(g["length"] for g in groups)
-    legs = [g for g in groups if g["length"] >= LEG_MIN_FRACTION * longest]
-    shorts = [g for g in groups if g["length"] < LEG_MIN_FRACTION * longest]
+    legs = [g for g in groups if g.get("held") or g["length"] >= LEG_MIN_FRACTION * longest]
+    shorts = [g for g in groups if not g.get("held") and g["length"] < LEG_MIN_FRACTION * longest]
     if len(legs) % 2 == 1 and shorts:
         # Legs come in pairs. An odd count usually means one leg hugs the
         # body (a huntsman's back leg along its abdomen) and only its end
@@ -513,6 +537,60 @@ def _end_parts(legs, bp, c, A, U):
     return [g for i, g in enumerate(legs) if i not in out], len(out)
 
 
+# --- thick limbs fused to the body ------------------------------------------------------
+
+FUSED_PAIR = 0.25     # the two blobs of a pair mirror each other within this (x their distance apart)
+
+
+def _fused_limbs(core, depth, t, grid, x, c):
+    """Core cells that belong to a pair of thick limbs joined to the body,
+    or an empty set. One step deeper than the core, the body stays one blob
+    and the limbs leave two small ones, beside it and mirrored across the
+    midline. Each core cell goes to whichever of those it reaches first
+    through the core."""
+    deep = {k for k in core if depth[k] >= t + 1}
+    blobs = _blobs(deep, grid)
+    if len(blobs) < 3:
+        return set()
+    main = blobs[0]
+    mp = [_center(k, grid) for k in main]
+    side = max(abs(M.dot(M.sub(p, c), x)) for p in mp)
+    cands = []
+    for b in blobs[1:]:
+        bc = [_center(k, grid) for k in b]
+        cb = tuple(sum(p[i] for p in bc) / len(bc) for i in range(3))
+        if abs(M.dot(M.sub(cb, c), x)) > LIMB_BLOB_OUT * side:
+            cands.append((b, cb))
+    pair = None
+    for i in range(len(cands)):
+        for j in range(i + 1, len(cands)):
+            a, b = cands[i][1], cands[j][1]
+            da, db = M.dot(M.sub(a, c), x), M.dot(M.sub(b, c), x)
+            if da * db >= 0:
+                continue
+            mirrored = M.sub(b, M.scale(x, 2.0 * db))
+            if M.dist(a, mirrored) < FUSED_PAIR * M.dist(a, b):
+                pair = (cands[i][0], cands[j][0])
+                break
+        if pair:
+            break
+    if not pair:
+        return set()
+    owner = {}
+    q = deque()
+    for tag, cells in ((0, main), (1, pair[0]), (1, pair[1])):
+        for k in cells:
+            owner[k] = tag
+            q.append(k)
+    while q:
+        k = q.popleft()
+        for n in grid.neighbors(k):
+            if n in core and n not in owner:
+                owner[n] = owner[k]
+                q.append(n)
+    return {k for k, tag in owner.items() if tag == 1}
+
+
 # --- main ----------------------------------------------------------------------------
 
 END_SIDE_BL = 0.05    # a body end further than this to the side of the body next to it is pulled in
@@ -560,11 +638,11 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
         if not tries:
             return None
         t, split = max(tries, key=lambda x: (len(x[1][3]), -x[0]))
-    leg_depth = max((depth.get(vkey[v], 0) for g in split[3] for v in g["v"]), default=0)
+    leg_depth = max((depth.get(vkey[v], 0) for g in split[3] if not g.get("held") for v in g["v"]), default=0)
     t2 = min(dmax - 1, max(t, leg_depth + 2))
     if t2 > t:
         again = _split(t2, depth, solid, grid, vkey, adj, pos, _limbs)
-        if again is not None and len(again[3]) >= MIN_LEGS:
+        if again is not None and len(again[3]) >= max(MIN_LEGS, len(split[3])):
             t, split = t2, again
     core, body_cells, body_v, legs, shorts = split
     short = len(shorts)
@@ -646,6 +724,16 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
                 if again is not None:
                     again.notes.append("a thick part beside the body taken as a limb (a claw?)")
                     return again
+        # A thick limb joined to the body (a whip scorpion's pedipalps: their
+        # bases fuse with the head) shows up only one step deeper, as a pair
+        # of small blobs mirrored beside the body. The core cells nearer to
+        # them than to the body are the limbs.
+        out = _fused_limbs(core, depth, t, grid, x, c)
+        if out:
+            again = analyze(mesh, up, _limbs=out, _res=res)
+            if again is not None and sum(1 for k in again.markers if k.endswith("_root")) > len(legs):
+                again.notes.append("a pair of thick parts joined to the body taken as limbs (pedipalps?)")
+                return again
     skin_w = t * grid.h                 # the core sits this far inside the surface
     ts = [M.dot(M.sub(p, c), y) for p in bp]
     # Body ends from the mesh itself: vertices close to the body's centerline
@@ -765,7 +853,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             knee = (k[0], k[1], k[2] + 0.15 * span)
             ankle = hip = None
         return {"root": root, "knee": knee, "tip": tip, "side": "L" if root[0] > 0 else "R", "line": line,
-                "ankle": ankle, "hip": hip}
+                "ankle": ankle, "hip": hip, "held": bool(g.get("held"))}
 
     placed, midline = [], 0
     for g in legs:
@@ -820,6 +908,8 @@ def analyze(mesh, up=(0.0, 0.0, 1.0), _limbs=None, _res=None):
             mk[f"mk_{name}_root"] = {"pos": leg["root"], "confidence": conf, "confirmed": False}
             mk[f"mk_{name}_knee"] = {"pos": leg["knee"], "confidence": knee_conf, "confirmed": False}
             mk[f"mk_{name}_tip"] = {"pos": leg["tip"], "confidence": conf, "confirmed": False}
+            if leg.get("held"):
+                mk[f"mk_{name}_held"] = {"pos": leg["tip"], "confidence": conf, "confirmed": False}
             for part in ("ankle", "hip"):
                 if leg.get(part) is not None:
                     mk[f"mk_{name}_{part}"] = {"pos": leg[part], "confidence": knee_conf, "confirmed": False}

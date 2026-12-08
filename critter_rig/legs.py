@@ -353,13 +353,18 @@ def settle(ev, rig, samples):
         low_body = min(_sample_z(root, placed, b) for _, b in samples)
         rows = [frames[f] for frames in ev.legs.values()]
         lift = max(0.0, floor - low_body)        # the least it must move up
+        # Held limbs ride with the body: one resting low in the model (a whip
+        # scorpion's pedipalps) must not be carried through the floor.
+        held = [ev.legs[c][f] for c, v in rig.legs.items() if v.get("raised") and c in ev.legs]
+        if held:
+            lift = max(lift, g - min(min(r["tip"][2], r["knee"][2]) for r in held))
         dz = lift
         if not air and not any(r["planted"] for r in rows):
             low = min([low_body] + [min(r["tip"][2], r["knee"][2]) for r in rows])
             dz = max(g - low, floor - low_body)
         want.append(dz)
         # Resting frames: never below the contact point. Others: only out of the floor.
-        need.append(dz if dz != lift else floor - low_body)
+        need.append(dz if dz != lift else lift if held else floor - low_body)
     if max(abs(d) for d in want) < 1e-9:
         return 0.0
     # Smooth the correction a little where the contact point jumps (a leg

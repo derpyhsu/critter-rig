@@ -741,6 +741,24 @@ class RaisedLimbTest(unittest.TestCase):
         self.assertEqual(rig.skeleton.raised, {"leg_L1"})
         self.assertTrue(any("ride with the body" in n for n in rig.notes))
 
+    def test_a_held_marker_holds_a_low_limb(self):
+        """A thick limb the analysis took out of the body (a whip scorpion's
+        pedipalp) rests low but is held, not walked on; settle keeps it out
+        of the floor."""
+        th = pipeline.load_thresholds()
+        mesh, markers, bl, _, _ = pipeline.prepare(kind="spider")
+        mk = {k: v["pos"] for k, v in markers.items()}
+        mk["mk_leg_R1_held"] = mk["mk_leg_R1_tip"]
+        rig = rigmod.build(mk, th, 1, bl)
+        self.assertEqual(rig.skeleton.raised, {"leg_R1"})
+        weights = skinmod.compute(mesh, rig, 4, 0.01)
+        body = legsmod.body_samples(mesh, weights, rig)
+        clip = _clip("bob", [{"op": "body_bob", "height": 0.05, "cycles": 1}], 32)
+        ev = legsmod.plant(evaluate(clip, rig.skeleton), rig)
+        legsmod.settle(ev, rig, body)
+        low = min(min(r["tip"][2], r["knee"][2]) for r in ev.legs["leg_R1"])
+        self.assertGreater(low, rig.ground_z - 0.002 * bl)
+
     def test_raised_legs_take_no_steps_and_follow_the_body(self):
         rig, bl = self._rig()
         clip = _clip("w", [{"op": "gait", "cycles": 1},
