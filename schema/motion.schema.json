@@ -548,6 +548,13 @@
                 "description": "How much of the ground's speed a foot keeps as it lifts and as it lands: it carries on backward a little after lift-off and sweeps back to meet the ground, so fast feet do not stop dead at each end of the step (a gallop: ~0.5). The foot's swing grows a little, and the stride is fitted to it.",
                 "default": 0
               },
+              "reach": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How far (share of the leg's length) a foot in the air stretches out past where it lifts and lands, rising as it goes so the leg lies out straight: a galloping hind leg trails far back after it pushes off and swings forward under the belly, a front leg folds back under the chest and then reaches far forward before it lands. 0: the foot swings straight from where it lifts to where it lands.",
+                "default": 0
+              },
               "paw": {
                 "type": "number",
                 "minimum": 0,

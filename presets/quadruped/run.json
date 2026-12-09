@@ -1,7 +1,7 @@
 {
  "$schema": "../../schema/motion.schema.json",
  "name": "run",
- "description": "Gallops forward in place, about 2 strides a second: hind feet, fore feet, then all four off the ground twice (gathered under the arched back, stretched out flat); shoulders and hips each dip on their own feet and rise in the air, the head stays steady, the hind feet pass the fore feet on the outside; the tail swings.",
+ "description": "Gallops forward in place, about 2 strides a second: hind feet, fore feet, then all four off the ground twice (gathered under the arched back, stretched out flat); legs in the air stretch out (hinds trail back, fores reach forward); shoulders and hips each dip on their own feet and rise in the air, the head stays steady, the hind feet pass the fore feet on the outside; the tail swings.",
  "fps": 30,
  "frames": 14,
  "loop": true,
@@ -18,7 +18,8 @@
    "flex": 35,
    "follow": 0.4,
    "paw": 65,
-   "sink": 25
+   "sink": 25,
+   "reach": 1.0
   },
   {
    "op": "wave",
