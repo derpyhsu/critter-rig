@@ -36,9 +36,11 @@ flowchart TD
     K -- "細長、單一脊椎" --> A1["脊椎分析<br/>analyze.py"]
     K -- "有成對的腳" --> A2["腳的分析<br/>analyze_legs.py"]
     K -- "其他形狀" --> A3["通用分析<br/>analyze_generic.py<br/>主幹＋分支"]
+    K -- "四隻腳踩地" --> A4["四腳分析<br/>analyze_quad.py"]
     A1 --> MK["標記點＋信心度<br/>creature.json"]
     A2 --> MK
     A3 --> MK
+    A4 --> MK
     MK --> RG["骨架<br/>rig.py"]
     RG --> SK["權重（預覽）<br/>skin.py"]
     RG --> EV["動作求值<br/>core/evaluate.py + ops/"]
@@ -62,7 +64,7 @@ flowchart TD
 4. **保留最大的一組**：三角形最多的那一組是生物，其餘丟掉並寫進報表。
 5. **選貼圖**：一個檔案只帶一張貼圖。如果某個材質佔了 90% 以上的三角形，就用它的貼圖。
 
-判斷順序：先找 6 隻以上的腳；沒有腳的話，長度是寬與高的 1.8 倍以上才算長身體（魚、蛇）；其他形狀走通用路線，從形狀找出主幹和分支（史萊姆、蘑菇、植物），細節見 [`spec-generic.md`](spec-generic.md)。
+判斷順序：先找四隻踩地的腳加一顆頭（四腳動物，見 [`spec-quadruped.md`](spec-quadruped.md)）；再找 6 隻以上的腳；沒有腳的話，長度是寬與高的 1.8 倍以上才算長身體（魚、蛇）；其他形狀走通用路線，從形狀找出主幹和分支（史萊姆、蘑菇、植物），細節見 [`spec-generic.md`](spec-generic.md)。
 
 ## 3. 找出身體與腳（多腳生物，`geometry/analyze_legs.py`）
 
