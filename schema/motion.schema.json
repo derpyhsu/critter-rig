@@ -536,9 +536,9 @@
               },
               "duty": {
                 "type": "number",
-                "minimum": 0.5,
+                "minimum": 0.2,
                 "maximum": 0.95,
-                "description": "Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5.",
+                "description": "Part of the cycle a foot is on the ground. Walk ~0.65, trot ~0.5, a dog's gallop ~0.25 (all four feet off the ground twice a stride: set the clip's airborne). Below 0.5 only with the gallop pattern.",
                 "default": 0.65
               },
               "crouch": {
@@ -559,7 +559,7 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 0.2,
-                "description": "Body dips this much (BL) as each group of feet takes the weight.",
+                "description": "Body dips this much (BL) as each group of feet takes the weight. Galloping, shoulders and hips each dip this much in the middle of their own feet's time on the ground and rise in the air, which also rocks the body nose-down and up.",
                 "default": 0.01
               },
               "sway": {

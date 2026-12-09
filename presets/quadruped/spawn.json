@@ -23,7 +23,7 @@
   },
   {
    "op": "leg_curl",
-   "amount": 0.8,
+   "amount": 0.75,
    "curve": "linear",
    "at": [
     0,

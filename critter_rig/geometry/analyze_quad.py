@@ -17,7 +17,7 @@ Steps (shared with the generic analysis, spec-generic):
 4. Feet: the far ends near the ground. Exactly four, two per side, or this
    is not a four-legged animal (None).
 5. Head and tail: the far ends not on the ground, front and back. The
-   thicker end is the head (tails taper).
+   end that is thicker on average is the head (tails taper).
 6. Per leg: its root is where the path from the core to the foot leaves the
    thick body; knee and ankle are the two bends of the rest of it.
 """
@@ -34,6 +34,7 @@ PERSIST = 0.12        # a far end counts if its branch runs this share of the si
 PERSIST_H = 0.15      # ...or this share of the height (short legs on a long body: pig, sheep)
 FOOT_HEIGHT = 0.12    # a far end this low (share of the height) is a foot
 SPINE_POINTS = 9
+KNEE_BEND = 0.08    # a knee stands off the root-tip line at least this share of the leg
 ROOT_SIDE = 0.3     # a leg root keeps at least this share of the leg's sideways offset
 N_SAMPLES = 40000
 EXTRA_SIDE = 0.1      # a far end this far off the midline (share of the size)...
@@ -122,6 +123,40 @@ def _bends(pts):
     return pts[best[1]], pts[best[2]]
 
 
+def _bend_knee(leg, back):
+    """A leg that stands nearly straight in the model has no knee direction
+    to read: bend it toward the back (front leg: elbow) or the front (hind
+    leg: stifle) by KNEE_BEND of the leg's length; the ankle keeps its place
+    along the shin."""
+    root, knee, tip = leg["root"], leg["knee"], leg["tip"]
+    axis = M.sub(tip, root)
+    length = M.norm(axis)
+    if length < 1e-9:
+        return
+    u = M.scale(axis, 1.0 / length)
+    t = max(0.2, min(0.8, M.dot(M.sub(knee, root), u) / length))
+    on_line = M.add(root, M.scale(axis, t))
+    # the side the knee should point to: along +Y (back) or -Y (front),
+    # square to the leg
+    want = (0.0, 1.0 if back else -1.0, 0.0)
+    want = M.sub(want, M.scale(u, M.dot(want, u)))
+    if M.norm(want) < 1e-6:
+        return
+    want = M.normalize(want)
+    off = M.dot(M.sub(knee, on_line), want)
+    if abs(off) >= KNEE_BEND * length:
+        # a clear bend either way is the model's: a horse's visible hind
+        # bend is its hock, pointing back
+        return
+    old_knee = knee
+    leg["knee"] = M.add(on_line, M.scale(want, KNEE_BEND * length))
+    # move the ankle with the shin
+    ak = M.sub(leg["ankle"], old_knee)
+    s = M.dot(ak, M.sub(tip, old_knee)) / max(1e-9, M.dot(M.sub(tip, old_knee), M.sub(tip, old_knee)))
+    s = max(0.1, min(0.9, s))
+    leg["ankle"] = M.lerp(leg["knee"], tip, s)
+
+
 def _bbox_size(mesh):
     P = mesh.positions
     return max(max(p[i] for p in P) - min(p[i] for p in P) for i in range(3))
@@ -176,10 +211,14 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
 
     # Front and back: the head is the thicker far end (a tail tapers). The
     # creature frame has the head toward -Y; flip if it came out at +Y.
+    # Thick on average over the outer part, not at its thickest point: a
+    # tail is thin all along even where it joins a broad rump (a dog's came
+    # out as thick as its head at the root, and it ran backwards).
     def thick(e):
         path = _path(nodes, e[0])
         tail_part = path[int(len(path) * 0.6):]
-        return max(nodes[n]["depth_max"] for n in tail_part)
+        return (sum(nodes[n]["depth_max"] for n in tail_part) / len(tail_part),
+                max(nodes[n]["depth_max"] for n in tail_part))
     head = tail = None
     if others:
         fronts = sorted(others, key=lambda e: nodes[e[0]]["pos"][1])
@@ -238,12 +277,26 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
         leg[-1] = tip
         legs.append((leg, tip))
     legs.sort(key=lambda t: (t[1][0] <= 0, t[1][1]))       # left front, left hind, right front, right hind
+    found = {}
     for (leg, tip), name in zip(legs, ("leg_L1", "leg_L2", "leg_R1", "leg_R2")):
         knee, ankle = _bends(leg)
-        put(f"mk_{name}_root", leg[0])
-        put(f"mk_{name}_knee", knee)
-        put(f"mk_{name}_ankle", ankle)
-        put(f"mk_{name}_tip", tip)
+        found[name] = {"root": leg[0], "knee": knee, "ankle": ankle, "tip": tip}
+    # A model is often posed mid-stride (feet staggered, one leg longer):
+    # each pair is made the mirror image of its average. A knee too straight
+    # to read bends the way a four-legged animal's does (elbow back, stifle
+    # forward).
+    for k in ("1", "2"):
+        a, b = found[f"leg_L{k}"], found[f"leg_R{k}"]
+        for part in ("root", "knee", "ankle", "tip"):
+            p, q = a[part], b[part]
+            m = (0.5 * (abs(p[0]) + abs(q[0])), 0.5 * (p[1] + q[1]), 0.5 * (p[2] + q[2]))
+            a[part], b[part] = m, (-m[0], m[1], m[2])
+        for leg in (a, b):
+            _bend_knee(leg, back=(k == "1"))
+    for name, leg in found.items():
+        for part in ("root", "knee", "ankle", "tip"):
+            put(f"mk_{name}_{part}", leg[part])
+    notes.append("legs made symmetric in pairs")
 
     # Body line: nose .. core .. tail tip (or the rump).
     head_line = [pos[n] for n in _path(nodes, head[0])][::-1]

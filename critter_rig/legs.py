@@ -685,7 +685,7 @@ def travel(ev):
         # walks only in part of the clip: move the object only then
         out["frames"] = list(tracks[0]["at"])
     asked = tracks[0].get("stride", 0.25)
-    used, _, _, bend = gait.fit(ev.skeleton, tracks[0])
+    used, _, _, bend, _ = gait.fit(ev.skeleton, tracks[0])
     asked_flex = tracks[0].get("flex", 0)
     if asked_flex and bend < asked_flex - 1e-9:
         out["flex_fitted"] = f"{asked_flex} -> {bend:.1f}° (the legs cannot keep up with more)"

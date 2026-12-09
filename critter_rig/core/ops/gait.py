@@ -34,9 +34,12 @@ WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many 
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
 SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to two
 STRAIGHTEN_MAX = 15   # straighten a curled scan by at most this many degrees per joint
+CLEAR_SHARE = 0.6   # crouch + bob stay within this share of the belly's height off the floor
+HEAD_STEADY = 0.7   # galloping, the head turns back this share of the body's pitch
 FLEX_PEAK = -0.03   # cycle position (0 = first hind footfall) of the most arched back
-FLEX_STEPS = (1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.0)   # shares of the asked bend tried in turn
-FIT_SAMPLES = 24    # cycle positions checked per leg when fitting a stride to a bending back
+FLEX_STEPS = (1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.0)   # shares of the asked bend scored
+FLEX_KEEP = 0.95    # the strongest bend whose stride is at least this share of the best
+FIT_SAMPLES = 48    # cycle positions checked per leg when fitting a stride to a bending back
 GALLOP_WIDE = 0.15  # galloping, the hind feet land this share of the stride wider, outside the fore feet
 LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
@@ -63,8 +66,10 @@ PARAMS = [
             doc="turn_left / turn_right only: how far the body turns per cycle, degrees."),
     P.Param("lift", "number", default=0.06, minimum=0, maximum=1,
             doc="How high a foot lifts at the middle of its swing, BL."),
-    P.Param("duty", "number", default=0.65, minimum=0.5, maximum=0.95,
-            doc="Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5."),
+    P.Param("duty", "number", default=0.65, minimum=0.2, maximum=0.95,
+            doc="Part of the cycle a foot is on the ground. Walk ~0.65, trot ~0.5, a dog's "
+                "gallop ~0.25 (all four feet off the ground twice a stride: set the clip's "
+                "airborne). Below 0.5 only with the gallop pattern."),
     P.Param("crouch", "number", default=0, minimum=0, maximum=0.4,
             doc="Lower the body this share of its standing height while it walks, so legs that "
                 "stand straight (most four-legged models) can reach further and take a longer "
@@ -75,7 +80,9 @@ PARAMS = [
                 "straightest after they push off; the shoulders and hips draw together and apart, "
                 "so the legs reach further. 0: the back stays still."),
     P.Param("bob", "number", default=0.01, minimum=0, maximum=0.2,
-            doc="Body dips this much (BL) as each group of feet takes the weight."),
+            doc="Body dips this much (BL) as each group of feet takes the weight. Galloping, "
+                "shoulders and hips each dip this much in the middle of their own feet's time on "
+                "the ground and rise in the air, which also rocks the body nose-down and up."),
     P.Param("sway", "number", default=0.03, minimum=0, maximum=0.2,
             doc="Many-legged bodies only (a centipede, over 6 pairs): how far (BL) the body swings "
                 "to each side in the snake-like S that runs from head to tail as it walks; 0 for none."),
@@ -172,6 +179,76 @@ def gallop_wide(skeleton, chain, stride, drop):
     return M.scale(out_u, min(GALLOP_WIDE * stride, 0.3 * room))
 
 
+def _stance_windows(pattern, n_pairs, duty):
+    """{pair number: (start, end)} of the time on the ground of each pair of
+    legs, as cycle positions measured from the first hind footfall."""
+    ph2 = phase_of("leg_L2", pattern, n_pairs)
+    out = {}
+    for k in ("1", "2"):
+        starts = sorted(((1.0 - phase_of(f"leg_{s}{k}", pattern, n_pairs)) + ph2) % 1.0 for s in "LR")
+        if starts[1] - starts[0] > 0.5:
+            starts = [starts[1], starts[0] + 1.0]
+        out[k] = (starts[0], starts[1] + duty)
+    return out
+
+
+def girdle_motion(skeleton, bob, c, pattern, n_pairs, duty):
+    """Galloping, shoulders and hips each dip by bob in the middle of their
+    own feet's stance and rise in the air: (root z (BL), root pitch
+    (degrees), {leg chain: how far its root moved}). The two heights are
+    met with a lift and a pitch of the whole body."""
+    roots = {c_: skeleton.reach[c_][0] for c_ in skeleton.reach}
+    fr = [roots[c_] for c_ in roots if c_[5:] == "1"]
+    hi = [roots[c_] for c_ in roots if c_[5:] == "2"]
+    if not bob or not fr or not hi:
+        return 0.0, 0.0, {}
+    win = _stance_windows(pattern, n_pairs, duty)
+    def dip(k):
+        a, b = win[k]
+        x = (c - a) % 1.0
+        if x > b - a:
+            return 0.0
+        return math.sin(math.pi * x / (b - a))
+    zf, zh = -bob * dip("1"), -bob * dip("2")
+    yf = sum(r[1] for r in fr) / len(fr)
+    yh = sum(r[1] for r in hi) / len(hi)
+    theta = (zh - zf) / (yh - yf) if abs(yh - yf) > 1e-6 else 0.0   # small: radians ~ slope
+    rz = zf - yf * theta
+    # The pitch about the creature's origin, plus the lift (R_x(theta)).
+    ct, st = math.cos(theta), math.sin(theta)
+    moved = {}
+    for c_, r in roots.items():
+        y2 = r[1] * ct - r[2] * st
+        z2 = r[1] * st + r[2] * ct + rz
+        moved[c_] = (0.0, y2 - r[1], z2 - r[2])
+    return rz, math.degrees(theta), moved
+
+
+def head_steady(skeleton, angle):
+    """{bone: Delta} pitching the head by angle (degrees, about the
+    creature's X axis) about the joint behind it, the rest of the body
+    unmoved (the root is put back by quadruped.anchor_body)."""
+    spine = skeleton.chains.get("spine", [])
+    if abs(angle) < 1e-9 or len(spine) < 3:
+        return {}
+    head, neck = spine[0].name, spine[1].name
+    if head not in skeleton.frames or neck not in skeleton.frames:
+        return {}
+    out = {}
+    for name, a in ((head, angle), (neck, -angle)):
+        frame = skeleton.frames[name][0]
+        # the creature's X axis seen from the bone, turned the same way for
+        # both bones (the neck's turn undoes the head's for what hangs below)
+        ax = M.mat3_vec(M.mat3_transpose(frame), (1.0, 0.0, 0.0))
+        if name == neck:
+            ax = M.mat3_vec(M.mat3_transpose(frame), (1.0, 0.0, 0.0))
+        rot = M.quat_to_mat3(M.quat_axis_angle(ax, math.radians(a)))
+        d = Delta()
+        d.rot = [math.degrees(x) for x in M.mat3_to_euler_xyz(rot)]
+        out[name] = d
+    return out
+
+
 def flex_bones(skeleton):
     """[(body bone, share of the bend)] between the bone the front legs hang
     from and the one the hind legs hang from, more towards the hips (the
@@ -224,10 +301,8 @@ def flex_pose(skeleton, flex, c):
             hips[chain] = M.sub(_bend(skeleton, bones, angle, root), root)
     # The body slides back by half the hips' travel: shoulders and hips draw
     # together from both ends, as a running dog's do.
-    # The body also rises by half the hips' drop: it pivots about its middle,
-    # and the belly of an arched back stays off the ground.
     n = len(hips) or 1
-    shift = (0.0, -0.5 * sum(v[1] for v in hips.values()) / n, -0.5 * sum(v[2] for v in hips.values()) / n)
+    shift = (0.0, -0.5 * sum(v[1] for v in hips.values()) / n, 0.0)
     moved = {c: M.add(shift, hips.get(c, (0.0, 0.0, 0.0))) for c in skeleton.reach}
     bends = {n: angle * w for n, w in bones}
     # The tail keeps its line instead of swinging down into the ground with
@@ -247,7 +322,7 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
     duty, flex = p.get("duty", 0.65), p.get("flex", 0)
     pattern = p.get("pattern", "auto")
     cache = skeleton.__dict__.setdefault("_flex_fit", {})
-    key = (d, stride, drop, duty, flex, p.get("lift", 0.06), pattern)
+    key = (d, stride, drop, duty, flex, p.get("lift", 0.06), p.get("bob", 0.01), pattern)
     if key in cache:
         return cache[key]
     xs = [i / FIT_SAMPLES for i in range(FIT_SAMPLES)]
@@ -293,27 +368,30 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
                 return None
             out[c] = sh
         return out
-    plain = fitted_stride(skeleton, legs, d, stride, drop)
-    # The bend too is cut down until the legs can keep up with it: a stocky
-    # pig cannot arch as far as a wolf. A bend that leaves a shorter stride
-    # than the straight back would is not worth it either.
+    # Every bend in FLEX_STEPS (none included) is scored with the same
+    # model; the strongest bend whose stride is within FLEX_KEEP of the best
+    # one wins: the back's motion is what makes a gallop read, but not at the
+    # cost of the stride (a pig cannot arch as far as a wolf).
+    pat = resolve_pattern(pattern, n_pairs)
+    kb = 2 if pat in ("alternating_tetrapod", "walk4") else 1
+    results = []
     for k in FLEX_STEPS:
         fl = flex * k
-        if fl <= 0.0:
-            break
-        # (the body's bob too: at the edge of reach it is not small)
-        pat = resolve_pattern(pattern, n_pairs)
-        kb = 2 if pat in ("alternating_tetrapod", "walk4") else 1
         for x in xs:
-            bob = p.get("bob", 0.01) * 0.5 * (1.0 - math.cos(2.0 * math.pi * kb * x))
-            moved_at[x] = {c: M.add(o, (0.0, 0.0, -bob)) for c, o in flex_pose(skeleton, fl, x)[2].items()}
+            if pat == "gallop":
+                body = girdle_motion(skeleton, p.get("bob", 0.01), x, pattern, n_pairs, duty)[2]
+            else:
+                bob = p.get("bob", 0.01) * 0.5 * (1.0 - math.cos(2.0 * math.pi * kb * x))
+                body = {c: (0.0, 0.0, -bob) for c in skeleton.reach}
+            moved_at[x] = {c: M.add(o, body.get(c, (0.0, 0.0, 0.0)))
+                           for c, o in flex_pose(skeleton, fl, x)[2].items()}
         got = shifts(stride)
         if got is not None:
-            cache[key] = (stride, got, fl)
-            return cache[key]
-        if shifts(plain) is None:
+            results.append((stride, got, fl))
             continue
-        lo, hi, lo_sh = plain, stride, shifts(plain)
+        lo, hi, lo_sh = 0.0, stride, shifts(0.0)
+        if lo_sh is None:
+            continue
         for _ in range(12):
             mid = 0.5 * (lo + hi)
             sh = shifts(mid)
@@ -321,26 +399,40 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
                 hi = mid
             else:
                 lo, lo_sh = mid, sh
-        cache[key] = (lo, lo_sh, fl)
+        results.append((lo, lo_sh, fl))
+    if not results:
+        plain = fitted_stride(skeleton, legs, d, stride, drop)
+        cache[key] = (plain, {c: step_center(skeleton, c, u, plain, drop) for c in legs}, 0.0)
         return cache[key]
-    cache[key] = (plain, {c: step_center(skeleton, c, u, plain, drop) for c in legs}, 0.0)
+    best = max(r[0] for r in results)
+    cache[key] = max((r for r in results if r[0] >= FLEX_KEEP * best), key=lambda r: r[2])
     return cache[key]
 
 
 def fit(skeleton, p):
-    """(stride, {leg: step center}, body drop, back bend) for a gait track."""
+    """(stride, {leg: step center}, body drop, back bend, bob) for a gait
+    track."""
     legs = walking(skeleton)
     d = p.get("direction", "forward")
     drop = crouch_drop(skeleton, legs, p.get("crouch", 0))
     stride = p.get("stride", 0.25)
+    bob = p.get("bob", 0.01)
+    # The crouch and the bob together keep the belly off the floor: a
+    # lizard's body is a finger above the ground (skeleton.clearance, BL,
+    # set by the pipeline from the mesh).
+    clear = getattr(skeleton, "clearance", None)
+    if clear is not None and drop + bob > CLEAR_SHARE * clear:
+        k = CLEAR_SHARE * max(0.0, clear) / (drop + bob)
+        drop, bob = drop * k, bob * k
+    p = dict(p, bob=bob)
     if d not in _MOVE or not legs:
-        return stride, {}, drop, 0.0
+        return stride, {}, drop, 0.0, bob
     n_pairs = max(int(c[5:]) for c in legs)
     if p.get("flex") and n_pairs == 2 and flex_bones(skeleton):
         s, sh, fl = _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs)
-        return s, sh, drop, fl
+        return s, sh, drop, fl, bob
     s = fitted_stride(skeleton, legs, d, stride, drop)
-    return s, {c: step_center(skeleton, c, _MOVE[d], s, drop) for c in legs}, drop, 0.0
+    return s, {c: step_center(skeleton, c, _MOVE[d], s, drop) for c in legs}, drop, 0.0, bob
 
 
 def fitted_turn(skeleton, chains, turn_deg, duty):
@@ -518,7 +610,7 @@ def evaluate(ctx, p, frame):
             h = min(0.5, 0.5 / p["cycles"])
             g = curves.smoothstep(0.0, h, t) * (1.0 - curves.smoothstep(1.0 - h, 1.0, t))
     progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
-    stride, centers, drop, flex = fit(ctx.skeleton, p)
+    stride, centers, drop, flex, bob = fit(ctx.skeleton, p)
     turn = fitted_turn(ctx.skeleton, every, p["turn_deg"], p["duty"]) if d not in _MOVE else p["turn_deg"]
     out = {}
     for chain in legs:
@@ -585,15 +677,28 @@ def evaluate(ctx, p, frame):
             bd = out.get(name) or Delta()
             bd.rot[2] += a * g
             out[name] = bd
-    if p["bob"] > 0 and not many:
+    if bob > 0 and not many:
         # (A many-legged wave always has most feet down: the body glides.
         # A bob per wave would buzz at 10 Hz.)
         # Lowest when a group has just taken the weight: twice per cycle for
         # the two-group tetrapod gait, n_pairs times for metachronal.
         pat = resolve_pattern(p["pattern"], n_pairs)
-        k = (2 if pat in ("alternating_tetrapod", "walk4") else 1 if pat == "gallop"
-             else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs)
         r = root or Delta()
-        r.loc[2] += -p["bob"] * g * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
+        if pat == "gallop" and n_pairs == 2 and d in _MOVE:
+            c = p["cycles"] * t + phase_of("leg_L2", p["pattern"], n_pairs)
+            rz, pitch, _ = girdle_motion(ctx.skeleton, bob, c, p["pattern"], n_pairs, p["duty"])
+            r.loc[2] += rz * g
+            r.rot[0] += pitch * g
+            # The head stays steady while the body rocks under it: the
+            # head bone turns back by most of the pitch and the next bone
+            # turns forward again (as look does), so only the head moves.
+            for name, dlt in head_steady(ctx.skeleton, -HEAD_STEADY * pitch * g).items():
+                bd = out.get(name) or Delta()
+                bd.rot = [a + b for a, b in zip(bd.rot, dlt.rot)]
+                out[name] = bd
+        else:
+            k = (2 if pat in ("alternating_tetrapod", "walk4") else 1 if pat == "gallop"
+                 else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs)
+            r.loc[2] += -bob * g * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
         out["root"] = r
     return out

@@ -184,6 +184,10 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
 
     body = legs.body_samples(mesh, weights, rig) if rig.legs else None
     ground = min(p[2] for p in mesh.positions)
+    if body:
+        # how high the body (legs left out) sits off the floor, for gaits
+        # that crouch and bob
+        rig.skeleton.clearance = (min(z for z, _ in body) - ground) / rig.body_length
     out_clips, infos = [], []
     for c in clips:
         ev = evaluate(c, rig.skeleton)
