@@ -16,7 +16,8 @@
    "bob": 0.01,
    "crouch": 0.08,
    "follow": 0.3,
-   "paw": 40
+   "paw": 40,
+   "sink": 15
   },
   {
    "op": "wave",

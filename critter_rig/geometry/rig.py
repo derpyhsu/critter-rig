@@ -25,6 +25,8 @@ _LIMB_MARKER = re.compile(r"^mk_(limb_[0-9]{2})_root$")
 GENERIC_DEFAULT = {"spine": 5, "limb_bones": 3}
 # How a leg's bones split its two parts (root->knee, knee->tip), by bone count
 # (spec-v0.2-legs §6.1). The knee is always a joint.
+TAIL_BONES = 3      # four-legged: bones of the tail, from where it leaves the body
+TAIL_MIN = 0.08     # ... when the tail is at least this share of the body line
 LEG_SPLITS = {2: ((1.0,), (1.0,)), 3: ((1.0,), (0.65, 0.35)), 4: ((0.3, 0.7), (0.65, 0.35))}
 
 
@@ -415,6 +417,15 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         else:
             n_spine = 2
             su = [0.0, 0.5]
+    if "mk_quadruped" in markers and "mk_tail_root" in markers and n_spine >= 6:
+        # Four-legged with a tail: the tail gets TAIL_BONES of its own from
+        # where it leaves the body (a horse's hanging tail would otherwise
+        # share one bone with the rump, and swing the rump with it).
+        ut = project(line, markers["mk_tail_root"])[0]
+        if TAIL_MIN <= 1.0 - ut and ut > 0.3:
+            nb = n_spine - TAIL_BONES
+            su = [ut * i / nb for i in range(nb)] + [ut + (1.0 - ut) * i / TAIL_BONES for i in range(TAIL_BONES)]
+            notes.append(f"tail of {TAIL_BONES} bones from u={ut:.2f}")
     spine_pts = [point_at(line, u) for u in su + [1.0]]
     for i in range(n_spine):
         rot = bone_frame(M.sub(spine_pts[i + 1], spine_pts[i]), up)
@@ -456,7 +467,15 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
                               markers.get(f"mk_{chain}_hip"), markers.get(f"mk_{chain}_ankle"))
             seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
             total = sum(seg)
-            f, _ = project(line, root)
+            hang = root
+            twin = "leg_" + ("R" if chain[4] == "L" else "L") + chain[5:]
+            if "mk_quadruped" in markers and f"mk_{twin}_root" in markers:
+                # Four-legged: both legs of a pair hang off the same body
+                # bone, found from their mean root (a model posed mid-stride
+                # has one leg a bone further back than the other).
+                t = markers[f"mk_{twin}_root"]
+                hang = (root[0], 0.5 * (root[1] + t[1]), 0.5 * (root[2] + t[2]))
+            f, _ = project(line, hang)
             parent = spine_of(f)
             us, acc = [], 0.0
             upper_rot, lower_rot = ik.leg_frames(root, knee, tip, side)
@@ -545,6 +564,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         if flat:
             notes.append("feet lie flat on the ground, placed at the ankle: " + ", ".join(sorted(flat)))
     stance_notes = []
+    paired = "mk_quadruped" in markers
     for c, v in sorted(leg_info.items()):
         if v.get("raised"):
             v["stance"] = v["tip"]
@@ -560,6 +580,23 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     if stance_notes:
         notes.append("legs nearly straight in the model: feet stand closer in so the knees can bend "
                      "(BL): " + ", ".join(stance_notes))
+    if paired:
+        # Four-legged: the two feet of a pair stand level with each other
+        # (a model posed mid-stride has one fore foot far ahead of the
+        # other); the legs themselves stay as modelled, so the skin fits.
+        moved = []
+        for k in ("1", "2"):
+            a, b = leg_info.get(f"leg_L{k}"), leg_info.get(f"leg_R{k}")
+            if a is None or b is None or a.get("raised") or b.get("raised"):
+                continue
+            y = 0.5 * (a["stance"][1] + b["stance"][1])
+            z = 0.5 * (a["stance"][2] + b["stance"][2])
+            for leg in (a, b):
+                if abs(leg["stance"][1] - y) > 1e-9:
+                    moved.append(abs(leg["stance"][1] - y) / body_length)
+                leg["stance"] = (leg["stance"][0], y, z)
+        if moved and max(moved) > 0.01:
+            notes.append(f"feet of each pair stand level: moved up to {max(moved):.3f} BL")
     feet = {c: M.scale(v["stance"], 1.0 / body_length) for c, v in leg_info.items()}
     def _reach(v):
         # A flat foot's tip is the ankle plus a fixed foot: reach from a root

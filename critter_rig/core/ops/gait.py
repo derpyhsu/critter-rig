@@ -38,6 +38,9 @@ PAW_HIND = 0.5      # hind paws flip back this share of the front ones
 PAW_DOWN = 0.8      # the paw is straight again this far into the swing
 CLEAR_SHARE = 0.6   # crouch + bob stay within this share of the belly's height off the floor
 HEAD_STEADY = 0.7   # galloping, the head turns back this share of the body's pitch
+PITCH_KEEP = 0.5    # galloping: share of the shoulders' and hips' height difference that pitches the body
+MAX_SWEEP = 45.0    # degrees: a planted leg leans at most this far from upright (bending back)
+SWEEP_TAN = math.tan(math.radians(MAX_SWEEP))
 FLEX_PEAK = -0.03   # cycle position (0 = first hind footfall) of the most arched back
 FLEX_STEPS = (1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.0)   # shares of the asked bend scored
 FLEX_KEEP = 0.95    # the strongest bend whose stride is at least this share of the best
@@ -81,6 +84,10 @@ PARAMS = [
             doc="How far (degrees) a front foot's last bone (paw, hoof) flips back while the foot "
                 "is in the air, hind feet half of it: the wrist and fetlock folding of a running "
                 "dog or horse. 0: the foot keeps its angle to the shin."),
+    P.Param("sink", "number", default=0, minimum=0, maximum=60,
+            doc="How far (degrees) the leg's last bone (pastern, paw) sinks toward the ground while "
+                "the foot carries weight, most in the middle of the stance, the toe staying put: a "
+                "horse's fetlock dropping, so the knee above stays straighter."),
     P.Param("crouch", "number", default=0, minimum=0, maximum=0.4,
             doc="Lower the body this share of its standing height while it walks, so legs that "
                 "stand straight (most four-legged models) can reach further and take a longer "
@@ -224,7 +231,10 @@ def girdle_motion(skeleton, bob, c, pattern, n_pairs, duty):
     yf = sum(r[1] for r in fr) / len(fr)
     yh = sum(r[1] for r in hi) / len(hi)
     theta = (zh - zf) / (yh - yf) if abs(yh - yf) > 1e-6 else 0.0   # small: radians ~ slope
-    rz = zf - yf * theta
+    # Only part of the difference becomes a pitch (a galloping horse's body
+    # stays near level); the body's mean height still rises and falls in full.
+    theta *= PITCH_KEEP
+    rz = 0.5 * (zf + zh) - 0.5 * (yf + yh) * theta
     # The pitch about the creature's origin, plus the lift (R_x(theta)).
     ct, st = math.cos(theta), math.sin(theta)
     moved = {}
@@ -351,18 +361,24 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
             # the nearest sampled body pose
             cx = xs[int(round(c * FIT_SAMPLES)) % FIT_SAMPLES]
             o = moved_at[cx].get(chain, (0.0, 0.0, 0.0))
-            pts.append((M.add(M.sub(base, o), (0.0, 0.0, lift * h)), along))
+            pts.append((M.add(M.sub(base, o), (0.0, 0.0, lift * h)), along, h))
         if resolve_pattern(pattern, n_pairs) == "gallop":
             wide = gallop_wide(skeleton, chain, s, drop)
-            pts = [(M.add(q, wide), along) for q, along in pts]
+            pts = [(M.add(q, wide), along, h) for q, along, h in pts]
         best = None
         n = 60
         for k in range(n + 1):
             sh = (k / n - 0.5) * 2.0 * length
             ok = True
-            for q, along in pts:
-                r = M.norm(M.add(q, M.scale(u, along * s + sh)))
+            for q, along, h in pts:
+                v = M.add(q, M.scale(u, along * s + sh))
+                r = M.norm(v)
                 if r > r_max or r < r_min:
+                    ok = False
+                    break
+                if h == 0.0 and abs(M.dot(v, u)) > SWEEP_TAN * abs(v[2]):
+                    # a leg on the ground leans at most MAX_SWEEP from
+                    # upright: past that a horse's hind leg lies flat
                     ok = False
                     break
             if ok and (best is None or abs(sh) < abs(best)):
@@ -678,6 +694,10 @@ def evaluate(ctx, p, frame):
             if foot is not None:
                 move = M.add(move, M.scale(gallop_wide(ctx.skeleton, chain, stride, drop), g))
         out["foot:" + chain] = M.add(move, up)
+        if p.get("sink") and h == 0.0 and d in _MOVE:
+            # on the ground: the fetlock or wrist sinks, most at mid-stance
+            st = (x % 1.0) / p["duty"]
+            out["toe:" + chain] = -p["sink"] * g * math.sin(math.pi * min(1.0, st))
         if p.get("paw") and h > 0.0:
             # in the air: the paw flips back soon after lift-off and is
             # straight again before it lands

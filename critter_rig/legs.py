@@ -20,6 +20,7 @@ from .core import mathutil as M
 from .core.ops.base import Delta
 from .geometry.rig import LEG_SPLITS
 
+SINK_MAX = 60.0   # degrees from upright: the flattest a sinking foot gets (gait sink)
 ON_GROUND = 1e-6     # BL: a foot whose target is this close to the ground is planted
 
 
@@ -222,11 +223,37 @@ def plant(ev, rig):
             upper, lower = LEG_SPLITS[len(idx)]
             g_up, g_low = leg.get("groups", (None, None))
             flat = leg.get("flat") and w <= 0.0
-            if flat:
+            toe = (ev.toes[f] if f < len(ev.toes) else {}).get(chain, 0.0)
+            sink = (toe < 0.0 and not leg.get("flat") and w <= 0.0 and len(lower) == 2
+                    and "ankle" in leg and "shin_rest" in leg)
+            if sink:
+                # Sink only a foot that points down, by what it has room for
+                # (no flatter than SINK_MAX from upright: a model posed
+                # mid-stride may hold a foot tilted already), and only where
+                # the leg still reaches the ankle.
+                v = M.sub(leg["tip"], leg["ankle"])
+                tilt0 = math.degrees(math.atan2(-v[1], -v[2]))
+                amount = min(-toe, max(0.0, SINK_MAX - tilt0)) if v[2] < 0.0 else 0.0
+                rr0 = root[1]
+                yaw0 = M.rot_z(math.atan2(rr0[1][0], rr0[0][0]))
+                tilt_m = M.quat_to_mat3(M.quat_axis_angle(M.mat3_vec(yaw0, (1.0, 0.0, 0.0)), -math.radians(amount)))
+                ankle_try = _to_root(root, M.sub(target_w, M.mat3_vec(M.mat3_mul(tilt_m, yaw0), v)))
+                l2a0 = M.dist(leg["knee"], leg["ankle"])
+                if (amount <= 0.0 or l2a0 < 0.2 * (l1 + l2)
+                        or M.dist(head, ankle_try) > gaitmod.REACH_SAFETY * (l1 + l2a0)):
+                    # (a leg whose ankle sits on its knee in the model has no
+                    # shin to carry the sink)
+                    sink = False
+            if flat or sink:
                 # A flat foot: the last bone stays level and turns only with
-                # the body's heading; the IK places the ankle.
+                # the body's heading; the IK places the ankle. A sinking foot
+                # (gait sink) is the same, tilted down about its toe by the
+                # sink: the fetlock drops and the knee above it can stay
+                # straighter.
                 rr = root[1]
                 yaw = M.rot_z(math.atan2(rr[1][0], rr[0][0]))
+                if sink:
+                    yaw = M.mat3_mul(tilt_m, yaw)
                 toe_w = M.mat3_vec(yaw, M.sub(leg["tip"], leg["ankle"]))
                 ankle_t = _to_root(root, M.sub(target_w, toe_w))
                 l2a = M.dist(leg["knee"], leg["ankle"])
@@ -254,8 +281,7 @@ def plant(ev, rig):
                     pose_r, rest_g = (up_r, g_up) if k < len(upper) else (low_r, g_low)
                     frames.append(pose_r if rest_g is None else
                                   M.mat3_mul(M.mat3_mul(pose_r, M.mat3_transpose(rest_g)), rig.joints[i].rot))
-            toe = (ev.toes[f] if f < len(ev.toes) else {}).get(chain, 0.0)
-            if toe and len(lower) == 2 and not flat and w <= 0.0:
+            if toe > 0.0 and len(lower) == 2 and not flat and w <= 0.0:
                 # the paw or hoof flips back about the ankle (its tip goes
                 # back and up): the foot is in the air, nothing else moves
                 frames[-1] = M.mat3_mul(M.rot_x(math.radians(toe)), frames[-1])
@@ -334,6 +360,8 @@ def measure_exported(ev, rig, channels):
             idx = _chain(rig, chain)
             ev.legs[chain][f]["knee"] = world[idx[len(LEG_SPLITS[len(idx)][0])]][1]
             ev.legs[chain][f]["root"] = world[idx[0]][1]
+            if "ankle" in leg and len(LEG_SPLITS[len(idx)][1]) == 2:
+                ev.legs[chain][f]["ankle"] = head       # the last bone starts at the ankle
         ev.world.append(world)
 
 
@@ -642,15 +670,18 @@ def airborne(ev, rig, th, samples):
 
 def knee_angle(ev, rig, th):
     """Inside angle at each knee, from the exported keys: below the limit the
-    leg is folded so flat the mesh crushes."""
+    leg is folded so flat the mesh crushes. The shin ends at the ankle where
+    the leg has one (a paw flipping back is not the knee folding)."""
     limit = th["legs"].get("knee_min_deg", 20.0)
+    quad = getattr(rig, "quadruped", False)
     worst, where = 180.0, ""
     for chain, frames in sorted(ev.legs.items()):
         for f, r in enumerate(frames):
             if "root" not in r:
                 continue
             a = M.sub(r["root"], r["knee"])
-            b = M.sub(r["tip"], r["knee"])
+            # (four-legged only: an insect's shin runs to the tip)
+            b = M.sub(r["ankle"] if quad and "ankle" in r else r["tip"], r["knee"])
             la, lb = math.sqrt(M.dot(a, a)), math.sqrt(M.dot(b, b))
             if la < 1e-12 or lb < 1e-12:
                 continue

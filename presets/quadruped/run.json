@@ -17,7 +17,8 @@
    "crouch": 0.1,
    "flex": 35,
    "follow": 0.4,
-   "paw": 75
+   "paw": 75,
+   "sink": 25
   },
   {
    "op": "wave",

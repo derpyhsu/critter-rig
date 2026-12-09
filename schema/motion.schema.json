@@ -555,6 +555,13 @@
                 "description": "How far (degrees) a front foot's last bone (paw, hoof) flips back while the foot is in the air, hind feet half of it: the wrist and fetlock folding of a running dog or horse. 0: the foot keeps its angle to the shin.",
                 "default": 0
               },
+              "sink": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 60,
+                "description": "How far (degrees) the leg's last bone (pastern, paw) sinks toward the ground while the foot carries weight, most in the middle of the stance, the toe staying put: a horse's fetlock dropping, so the knee above stays straighter.",
+                "default": 0
+              },
               "crouch": {
                 "type": "number",
                 "minimum": 0,

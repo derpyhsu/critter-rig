@@ -144,9 +144,10 @@ def _bend_knee(leg, back):
         return
     want = M.normalize(want)
     off = M.dot(M.sub(knee, on_line), want)
-    if abs(off) >= KNEE_BEND * length:
-        # a clear bend either way is the model's: a horse's visible hind
-        # bend is its hock, pointing back
+    if off >= KNEE_BEND * length or (not back and off <= -KNEE_BEND * length):
+        # a clear bend the right way is the model's; a hind leg's clear bend
+        # either way too (a horse's visible hind bend is its hock, pointing
+        # back). A front elbow never bends forward.
         return
     old_knee = knee
     leg["knee"] = M.add(on_line, M.scale(want, KNEE_BEND * length))
@@ -281,22 +282,15 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     for (leg, tip), name in zip(legs, ("leg_L1", "leg_L2", "leg_R1", "leg_R2")):
         knee, ankle = _bends(leg)
         found[name] = {"root": leg[0], "knee": knee, "ankle": ankle, "tip": tip}
-    # A model is often posed mid-stride (feet staggered, one leg longer):
-    # each pair is made the mirror image of its average. A knee too straight
-    # to read bends the way a four-legged animal's does (elbow back, stifle
-    # forward).
-    for k in ("1", "2"):
-        a, b = found[f"leg_L{k}"], found[f"leg_R{k}"]
-        for part in ("root", "knee", "ankle", "tip"):
-            p, q = a[part], b[part]
-            m = (0.5 * (abs(p[0]) + abs(q[0])), 0.5 * (p[1] + q[1]), 0.5 * (p[2] + q[2]))
-            a[part], b[part] = m, (-m[0], m[1], m[2])
-        for leg in (a, b):
-            _bend_knee(leg, back=(k == "1"))
+    # A knee too straight to read bends the way a four-legged animal's does
+    # (elbow back, stifle forward). The legs stay where the model has them,
+    # so the skin follows them; a model posed mid-stride is evened out by
+    # the rig (paired footholds and parent bones), not here.
+    for name, leg in found.items():
+        _bend_knee(leg, back=(name[5:] == "1"))
     for name, leg in found.items():
         for part in ("root", "knee", "ankle", "tip"):
             put(f"mk_{name}_{part}", leg[part])
-    notes.append("legs made symmetric in pairs")
 
     # Body line: nose .. core .. tail tip (or the rump).
     head_line = [pos[n] for n in _path(nodes, head[0])][::-1]
@@ -312,6 +306,14 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     for k in range(1, SPINE_POINTS - 1):
         put(f"mk_spine_{k}", sp[k])
     put("mk_tail", sp[-1])
+    if tail is not None:
+        # where the tail leaves the body: going out from the core, the first
+        # place thinner than half the body (the rig gives the tail bones of
+        # its own from here)
+        tp = _path(nodes, tail[0])
+        k = next((i for i in range(len(tp)) if nodes[tp[i]]["depth_max"] < 0.5 * body_depth), None)
+        if k is not None and 0 < k < len(tp) - 1:
+            put("mk_tail_root", pos[tp[k]])
     put("mk_up", M.add(pos[root], (0.0, 0.0, 0.3 * size)))
     put("mk_ground", (0.0, 0.0, 0.0), 1.0)
     put("mk_quadruped", sp[0], 1.0)
