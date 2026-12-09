@@ -12,7 +12,7 @@ import json
 import math
 import os
 
-from . import checks, legs, pose
+from . import checks, generic, legs, pose
 from .core import clip as clipmod
 from .core import keys as keymod
 from .core import mathutil as M
@@ -173,12 +173,15 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
         return keymod.reduce(times, values, kind, tol)
 
     body = legs.body_samples(mesh, weights, rig) if rig.legs else None
+    ground = min(p[2] for p in mesh.positions)
     out_clips, infos = [], []
     for c in clips:
         ev = evaluate(c, rig.skeleton)
         settled = 0.0
         if rig.legs:
             _, settled = legs.fit_body(ev, rig, body)
+        if rig.generic:
+            generic.keep_above(ev, rig, ground, mesh, weights)
         full = pose.channels(ev, rig)
         reduced = pose.channels(ev, rig, reduce)
         err, kept, total = _reduction_stats(full, reduced)
@@ -190,6 +193,8 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
         if rig.legs:
             legs.measure_exported(ev, rig, reduced)
             res.update(legs.checks(ev, rig, th, body))
+        if rig.generic:
+            res["ground_penetration"] = generic.ground_check(ev, rig, ground, mesh, weights)
         res["key_reduction"] = {"ok": err <= tol_deg + 1e-6,
                                 "value": f"{kept}/{total} keys, max {err:.3f}°"}
         infos.append({"name": ev.clip["name"], "frames": ev.clip["frames"], "fps": ev.clip["fps"],
