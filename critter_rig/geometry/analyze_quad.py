@@ -1,0 +1,257 @@
+"""Four-legged animals (spec-quadruped): a dog, a cat, a lizard, a horse.
+
+Finds four feet on the ground, a head and maybe a tail, and writes the same
+markers a legged creature has (legs leg_L1/R1 front, leg_L2/R2 hind, each
+with root, knee, ankle and tip), with a body line that runs from the nose
+over the neck, back and tail. The legged rig, IK, gait and checks then work
+as they do for insects.
+
+Steps (shared with the generic analysis, spec-generic):
+
+1. Frame and solid voxels as for any shape (up from the file, long axis Y).
+2. Depth of every solid cell (steps to the outside); the deepest cell is the
+   core, inside the chest or belly.
+3. Walk from the core; band pieces make a tree. Its leaves are the far ends
+   of the shape; a leaf counts if its branch runs on long enough before it
+   joins a longer one (persistence).
+4. Feet: the far ends near the ground. Exactly four, two per side, or this
+   is not a four-legged animal (None).
+5. Head and tail: the far ends not on the ground, front and back. The
+   thicker end is the head (tails taper).
+6. Per leg: its root is where the path from the core to the foot leaves the
+   thick body; knee and ankle are the two bends of the rest of it.
+"""
+
+import math
+from collections import deque
+
+from ..core import mathutil as M
+from .analyze import Analysis, sample_surface
+from . import analyze_generic as G
+
+GRID = 64
+PERSIST = 0.12        # a far end counts if its branch runs this share of the size on its own
+FOOT_HEIGHT = 0.12    # a far end this low (share of the height) is a foot
+SPINE_POINTS = 9
+N_SAMPLES = 40000
+EXTRA_SIDE = 0.1      # a far end this far off the midline (share of the size)...
+EXTRA_LONG = 0.6      # ...and this long (share of a leg) is a limb, not an ear      # mk_head, mk_spine_1..7, mk_tail
+
+
+def _depth(solid):
+    depth = {}
+    q = deque()
+    for c in solid:
+        i, j, k = c
+        if any((i + a, j + b, k + d) not in solid
+               for a, b, d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))):
+            depth[c] = 1
+            q.append(c)
+    while q:
+        c = q.popleft()
+        i, j, k = c
+        for a, b, d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+            n = (i + a, j + b, k + d)
+            if n in solid and n not in depth:
+                depth[n] = depth[c] + 1
+                q.append(n)
+    return depth
+
+
+def _far_ends(nodes, root, min_bands):
+    """Leaves whose own branch is at least min_bands long before it joins a
+    longer one: (leaf, junction)."""
+    far = {}            # node -> (deepest band below it, the leaf there)
+    for n in sorted(range(len(nodes)), key=lambda m: -nodes[m]["band"]):
+        node = nodes[n]
+        best = (node["band"], n)
+        for c in node["children"]:
+            if far[c][0] > best[0]:
+                best = far[c]
+        far[n] = best
+    out = []
+    for n, node in enumerate(nodes):
+        if node["children"]:
+            continue
+        a = n
+        while nodes[a]["parent"] is not None:
+            p = nodes[a]["parent"]
+            if far[p][1] != n:
+                break
+            a = p
+        junction = nodes[a]["parent"] if nodes[a]["parent"] is not None else a
+        if nodes[n]["band"] - nodes[junction]["band"] >= min_bands:
+            out.append((n, junction))
+    return out
+
+
+def _path(nodes, leaf):
+    """Node indices from the root to the leaf."""
+    out = [leaf]
+    while nodes[out[-1]]["parent"] is not None:
+        out.append(nodes[out[-1]]["parent"])
+    return out[::-1]
+
+
+def _bends(pts):
+    """Two points that split a polyline into the three pieces closest to
+    straight (knee, ankle); for a near-straight leg, the 45% and 80% points."""
+    n = len(pts)
+    if n < 5:
+        return M.lerp(pts[0], pts[-1], 0.45), M.lerp(pts[0], pts[-1], 0.8)
+
+    def dev(a, b):
+        worst = 0.0
+        for k in range(a, b + 1):
+            ab = M.sub(pts[b], pts[a])
+            ll = M.dot(ab, ab) or 1e-12
+            t = max(0.0, min(1.0, M.dot(M.sub(pts[k], pts[a]), ab) / ll))
+            worst = max(worst, M.dist(pts[k], M.add(pts[a], M.scale(ab, t))))
+        return worst
+    best = None
+    for i in range(1, n - 3):
+        for j in range(i + 1, n - 1):
+            e = max(dev(0, i), dev(i, j), dev(j, n - 1))
+            if best is None or e < best[0]:
+                best = (e, i, j)
+    straight = dev(0, n - 1)
+    if straight < 0.04 * G._length(pts) or best is None:
+        return M.lerp(pts[0], pts[-1], 0.45), M.lerp(pts[0], pts[-1], 0.8)
+    return pts[best[1]], pts[best[2]]
+
+
+def analyze(mesh, up=(0.0, 0.0, 1.0)):
+    # dense enough that the finer grid's shell has no holes for the outside to leak through
+    pts = sample_surface(mesh, N_SAMPLES)
+    frame, _ = G._frame(pts)
+    o = frame["origin"]
+
+    def to_c(p):
+        d = M.sub(p, o)
+        return (M.dot(d, frame["x"]), M.dot(d, frame["y"]), M.dot(d, frame["z"]))
+    coords = [to_c(p) for p in pts]
+    ext = [max(p[i] for p in coords) - min(p[i] for p in coords) for i in range(3)]
+    size, height = max(ext), ext[2]
+    saved = G.GRID
+    G.GRID = GRID
+    try:
+        solid, center, h = G._voxelize(coords, size)
+    finally:
+        G.GRID = saved
+    depth = _depth(solid)
+    core = max(solid, key=lambda q: (depth[q], -abs(center(q)[0]), -q[1]))
+    dist = G._walk(solid, core)
+    nodes = G._tree(dist)
+    G._measure(nodes, center)
+    for node in nodes:
+        node["depth_max"] = max(depth[q] for q in node["cells"])
+    root = next(n for n, node in enumerate(nodes) if core in node["cells"])
+    ends = _far_ends(nodes, root, PERSIST * size / (G.BAND * h))
+    feet = [e for e in ends if nodes[e[0]]["pos"][2] <= FOOT_HEIGHT * height]
+    if len(feet) != 4:
+        return None
+    left = [e for e in feet if nodes[e[0]]["pos"][0] > 0]
+    right = [e for e in feet if nodes[e[0]]["pos"][0] <= 0]
+    if len(left) != 2 or len(right) != 2:
+        return None
+    others = [e for e in ends if e not in feet]
+    # A pair of long limbs held up off the midline (a mantis's raptorial
+    # legs) makes it an insect on four walking legs, not a four-legged
+    # animal: heads and tails sit on the midline, ears are short.
+    def persist(e):
+        return nodes[e[0]]["band"] - nodes[e[1]]["band"]
+    foot_len = sorted(persist(e) for e in feet)[1:3]
+    long_side = [e for e in others if abs(nodes[e[0]]["pos"][0]) > EXTRA_SIDE * size
+                 and persist(e) >= EXTRA_LONG * sum(foot_len) / 2]
+    if any(nodes[e[0]]["pos"][0] > 0 for e in long_side) and any(nodes[e[0]]["pos"][0] < 0 for e in long_side):
+        return None
+    notes = ["four-legged: 4 feet on the ground (spec-quadruped)"]
+
+    # Front and back: the head is the thicker far end (a tail tapers). The
+    # creature frame has the head toward -Y; flip if it came out at +Y.
+    def thick(e):
+        path = _path(nodes, e[0])
+        tail_part = path[int(len(path) * 0.6):]
+        return max(nodes[n]["depth_max"] for n in tail_part)
+    head = tail = None
+    if others:
+        fronts = sorted(others, key=lambda e: nodes[e[0]]["pos"][1])
+        a, b = fronts[0], fronts[-1]
+        if a is b:
+            head = a
+        else:
+            head, tail = (a, b) if thick(a) >= thick(b) else (b, a)
+    else:
+        return None
+    flip = nodes[head[0]]["pos"][1] > nodes[root]["pos"][1]
+    if flip:
+        frame = {"origin": frame["origin"], "x": M.scale(frame["x"], -1.0), "y": M.scale(frame["y"], -1.0),
+                 "z": frame["z"]}
+
+        def fix(p):
+            return (-p[0], -p[1], p[2])
+    else:
+        def fix(p):
+            return p
+    pos = {n: fix(node["pos"]) for n, node in enumerate(nodes)}
+
+    markers = {}
+
+    def put(name, p, conf=0.8):
+        markers[name] = {"pos": tuple(p), "confidence": conf, "confirmed": False}
+
+    # Legs: numbered front (1) to back (2) on each side.
+    body_depth = nodes[root]["depth_max"]
+    legs = []
+    for e in feet:
+        path = _path(nodes, e[0])
+        line = [pos[n] for n in path]
+        # the root: coming up from the foot, the first place as thick as
+        # half the body (the leg has gone into it)
+        k0 = 0
+        for k in range(len(path) - 1, -1, -1):
+            if nodes[path[k]]["depth_max"] >= 0.5 * body_depth:
+                k0 = k
+                break
+        # the first thin piece of the leg below it
+        k1 = next((k for k in range(k0 + 1, len(path))
+                   if nodes[path[k]]["depth_max"] < 0.5 * body_depth), min(k0 + 1, len(path) - 1))
+        leg = G._smooth(line[k1:])
+        # The hip or shoulder sits inside the body, between where the leg
+        # comes out and the thick body above it, at the body's middle height
+        # or halfway down to where the leg comes out.
+        top = M.lerp(line[k0], line[k1], 0.5)
+        leg[0] = (top[0], top[1], 0.5 * (line[k1][2] + pos[root][2]))
+        tip = (leg[-1][0], leg[-1][1], 0.0)
+        leg[-1] = tip
+        legs.append((leg, tip))
+    legs.sort(key=lambda t: (t[1][0] <= 0, t[1][1]))       # left front, left hind, right front, right hind
+    for (leg, tip), name in zip(legs, ("leg_L1", "leg_L2", "leg_R1", "leg_R2")):
+        knee, ankle = _bends(leg)
+        put(f"mk_{name}_root", leg[0])
+        put(f"mk_{name}_knee", knee)
+        put(f"mk_{name}_ankle", ankle)
+        put(f"mk_{name}_tip", tip)
+
+    # Body line: nose .. core .. tail tip (or the rump).
+    head_line = [pos[n] for n in _path(nodes, head[0])][::-1]
+    if tail is not None:
+        tail_line = [pos[n] for n in _path(nodes, tail[0])][1:]
+    else:
+        hips = M.scale(M.add(markers["mk_leg_L2_root"]["pos"], markers["mk_leg_R2_root"]["pos"]), 0.5)
+        tail_line = [pos[root], (0.0, hips[1] + 0.1 * size, hips[2])]
+        notes.append("no tail found: the body line ends past the hips")
+    line = G._smooth(head_line + tail_line, rounds=3)
+    sp = G._resample(line, SPINE_POINTS)
+    put("mk_head", sp[0])
+    for k in range(1, SPINE_POINTS - 1):
+        put(f"mk_spine_{k}", sp[k])
+    put("mk_tail", sp[-1])
+    put("mk_up", M.add(pos[root], (0.0, 0.0, 0.3 * size)))
+    put("mk_ground", (0.0, 0.0, 0.0), 1.0)
+    put("mk_quadruped", sp[0], 1.0)
+    notes.append(f"head and {'tail' if tail else 'no tail'} found; {len(others)} far ends besides the feet")
+    an = Analysis({k: list(v) for k, v in frame.items()}, markers, G._length(line), notes,
+                  {"cells": len(solid), "nodes": len(nodes)})
+    an.body = "quadruped"
+    return an

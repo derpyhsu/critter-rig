@@ -1,0 +1,31 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "walk",
+ "description": "Walks forward in place, one foot at a time (left hind, left fore, right hind, right fore), tail swinging.",
+ "fps": 30,
+ "frames": 48,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "gait",
+   "pattern": "walk4",
+   "cycles": 1,
+   "stride": 0.25,
+   "lift": 0.06,
+   "duty": 0.72,
+   "bob": 0.01
+  },
+  {
+   "op": "wave",
+   "axis": "yaw",
+   "amp": 6,
+   "cycles": 2,
+   "wavelength": 0.6,
+   "span": [
+    0.78,
+    1
+   ],
+   "falloff": 0.08
+  }
+ ]
+}

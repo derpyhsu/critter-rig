@@ -1,0 +1,30 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "trot",
+ "description": "Trots forward in place: diagonal legs step together.",
+ "fps": 30,
+ "frames": 24,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "gait",
+   "cycles": 1,
+   "stride": 0.2,
+   "lift": 0.07,
+   "duty": 0.55,
+   "bob": 0.015
+  },
+  {
+   "op": "wave",
+   "axis": "yaw",
+   "amp": 8,
+   "cycles": 1,
+   "wavelength": 0.6,
+   "span": [
+    0.78,
+    1
+   ],
+   "falloff": 0.08
+  }
+ ]
+}

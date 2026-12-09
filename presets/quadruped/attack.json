@@ -1,0 +1,89 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "attack",
+ "description": "Crouches, then lunges forward and snaps: the head drops and shoots forward, then pulls back.",
+ "fps": 30,
+ "frames": 24,
+ "tracks": [
+  {
+   "op": "translate",
+   "dir": "down",
+   "amount": 0.04,
+   "curve": "ease_out",
+   "at": [
+    0,
+    8
+   ],
+   "return": true,
+   "return_at": [
+    14,
+    24
+   ]
+  },
+  {
+   "op": "curl",
+   "axis": "pitch",
+   "angle": 20,
+   "span": [
+    0,
+    0.3
+   ],
+   "falloff": 0.1,
+   "curve": "ease_out",
+   "at": [
+    0,
+    8
+   ],
+   "return": true,
+   "return_at": [
+    14,
+    24
+   ]
+  },
+  {
+   "op": "translate",
+   "dir": "back",
+   "amount": 0.03,
+   "curve": "ease_out",
+   "at": [
+    0,
+    8
+   ],
+   "return": true,
+   "return_at": [
+    8,
+    12
+   ]
+  },
+  {
+   "op": "translate",
+   "dir": "forward",
+   "amount": 0.06,
+   "curve": "ease_in",
+   "at": [
+    8,
+    12
+   ],
+   "return": true,
+   "return_at": [
+    14,
+    24
+   ]
+  },
+  {
+   "op": "look",
+   "axis": "pitch",
+   "angle": -15,
+   "curve": "ease_out",
+   "at": [
+    8,
+    12
+   ],
+   "return": true,
+   "return_at": [
+    14,
+    22
+   ]
+  }
+ ]
+}

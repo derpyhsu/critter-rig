@@ -1,0 +1,51 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "idle",
+ "description": "Stands and breathes, wags its tail, looks one way and the other.",
+ "fps": 30,
+ "frames": 60,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "body_bob",
+   "height": 0.012,
+   "sway_deg": 1,
+   "pitch_deg": 1,
+   "cycles": 1
+  },
+  {
+   "op": "wave",
+   "axis": "yaw",
+   "amp": 12,
+   "cycles": 3,
+   "wavelength": 0.5,
+   "span": [
+    0.78,
+    1
+   ],
+   "falloff": 0.08
+  },
+  {
+   "op": "look",
+   "axis": "yaw",
+   "angle": 18,
+   "curve": "ease_in_out",
+   "at": [
+    8,
+    28
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "yaw",
+   "angle": -18,
+   "curve": "ease_in_out",
+   "at": [
+    34,
+    54
+   ],
+   "return": true
+  }
+ ]
+}

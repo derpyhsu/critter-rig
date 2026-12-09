@@ -1,0 +1,59 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "death",
+ "description": "Dies: shudders, the legs give way, it slumps onto its side, head going down.",
+ "fps": 30,
+ "frames": 48,
+ "seed": 3,
+ "tracks": [
+  {
+   "op": "shake",
+   "target": "root",
+   "amp": 3,
+   "axes": [
+    "yaw"
+   ],
+   "freq_hz": 8,
+   "decay": "linear",
+   "at": [
+    0,
+    10
+   ]
+  },
+  {
+   "op": "leg_curl",
+   "amount": 1,
+   "spread": 0,
+   "curve": "ease_in",
+   "at": [
+    4,
+    14
+   ]
+  },
+  {
+   "op": "roll",
+   "angle": 30,
+   "curve": "ease_in",
+   "at": [
+    14,
+    30
+   ]
+  },
+  {
+   "op": "curl",
+   "axis": "pitch",
+   "angle": 30,
+   "span": [
+    0,
+    0.3
+   ],
+   "falloff": 0.1,
+   "curve": "ease_in_out",
+   "at": [
+    20,
+    40
+   ]
+  }
+ ],
+ "root_policy": "free"
+}

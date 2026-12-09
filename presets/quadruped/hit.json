@@ -1,0 +1,80 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "hit",
+ "description": "Struck: jolts back, flinches its head, shudders, settles.",
+ "fps": 30,
+ "frames": 20,
+ "seed": 5,
+ "tracks": [
+  {
+   "op": "translate",
+   "dir": "back",
+   "amount": 0.05,
+   "curve": "ease_out",
+   "at": [
+    0,
+    3
+   ],
+   "return": true,
+   "return_at": [
+    4,
+    14
+   ]
+  },
+  {
+   "op": "curl",
+   "axis": "pitch",
+   "angle": -15,
+   "span": [
+    0,
+    0.3
+   ],
+   "falloff": 0.1,
+   "curve": "ease_out",
+   "at": [
+    0,
+    3
+   ],
+   "return": true,
+   "return_at": [
+    4,
+    14
+   ]
+  },
+  {
+   "op": "shake",
+   "target": "root",
+   "amp": 3,
+   "axes": [
+    "yaw",
+    "roll"
+   ],
+   "freq_hz": 9,
+   "decay": "exp",
+   "at": [
+    0,
+    14
+   ]
+  },
+  {
+   "op": "curl",
+   "axis": "pitch",
+   "angle": -25,
+   "curve": "ease_out",
+   "at": [
+    0,
+    3
+   ],
+   "return": true,
+   "return_at": [
+    6,
+    18
+   ],
+   "span": [
+    0.78,
+    1
+   ],
+   "falloff": 0.08
+  }
+ ]
+}

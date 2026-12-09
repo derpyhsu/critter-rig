@@ -31,6 +31,10 @@ def root_policy(ev, th):
     last = len(ev.frames) - 1
     d = ev.delta(last, "root")
     lift = (getattr(ev, "settled", None) or [0.0] * (last + 1))[last]
+    if getattr(ev, "root_asked", None):
+        # four-legged: the root also carries the body still while the head
+        # moves (quadruped.anchor_body); judge what the clip asked of it
+        d, lift = ev.root_asked[last], 0.0
     off = M.norm((d.loc[0], d.loc[1], d.loc[2] - lift))
     rot = math.degrees(M.quat_angle_between(_q(d), M.QUAT_IDENTITY))
     sc = max(abs(s - 1.0) for s in d.scale)

@@ -21,7 +21,15 @@ from .. import params as P
 from .. import curves
 from .base import Delta, register_op, window
 
-PATTERNS = ("auto", "alternating_tetrapod", "metachronal")
+PATTERNS = ("auto", "alternating_tetrapod", "metachronal", "walk4", "gallop")
+# Four legs (spec-quadruped): when each foot comes down, as a share of the
+# cycle. walk4: the lateral-sequence walk of dogs, cats and horses (left hind,
+# left fore, right hind, right fore); gallop: hinds close together, then the
+# fores. The two-group tetrapod gait on four legs is a trot.
+FOUR_BEAT = {
+    "walk4": {"leg_L2": 0.0, "leg_L1": 0.25, "leg_R2": 0.5, "leg_R1": 0.75},
+    "gallop": {"leg_L2": 0.0, "leg_R2": 0.1, "leg_L1": 0.5, "leg_R1": 0.6},
+}
 WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many pairs
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
 SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to two
@@ -39,7 +47,9 @@ PARAMS = [
             doc="alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. "
                 "metachronal: a wave of steps from the front leg to the back, sides half a cycle apart "
                 "(on a long body several waves, one every 12 pairs). "
-                "auto: tetrapod up to 6 pairs, metachronal for more (a centipede)."),
+                "auto: tetrapod up to 6 pairs, metachronal for more (a centipede). "
+                "Four legs: tetrapod is a trot; walk4 the four-beat walk (one foot at a time, "
+                "use duty 0.7 or more); gallop: hinds, then fores (a run, duty 0.5)."),
     P.Param("direction", "enum", default="forward", values=DIRECTIONS,
             doc="Which way the body travels. in_place clips: the engine moves the object "
                 "(speed in the report); free clips: the root moves."),
@@ -218,6 +228,12 @@ def phase_of(chain, pattern, n_pairs):
     """Where in the cycle a leg starts, 0..1."""
     side, k = chain[4], int(chain[5:])
     pattern = resolve_pattern(pattern, n_pairs)
+    if pattern in FOUR_BEAT:
+        if n_pairs == 2 and chain in FOUR_BEAT[pattern]:
+            # a foot comes down where its cycle wraps to 0: earlier footfall,
+            # later in the cycle
+            return (1.0 - FOUR_BEAT[pattern][chain]) % 1.0
+        pattern = "alternating_tetrapod"      # not four legs: the usual
     if pattern == "alternating_tetrapod":
         return 0.0 if (side == "L") == (k % 2 == 1) else 0.5
     wave = min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs
@@ -338,7 +354,8 @@ def evaluate(ctx, p, frame):
         # Lowest when a group has just taken the weight: twice per cycle for
         # the two-group tetrapod gait, n_pairs times for metachronal.
         pat = resolve_pattern(p["pattern"], n_pairs)
-        k = 2 if pat == "alternating_tetrapod" else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs
+        k = (2 if pat in ("alternating_tetrapod", "walk4") else 1 if pat == "gallop"
+             else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs)
         r = root or Delta()
         r.loc[2] = -p["bob"] * g * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
         out["root"] = r

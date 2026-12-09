@@ -453,6 +453,75 @@ def octopus(arms=8, name="octopus"):
         _generic_truth(name, (0.0, 0.0, 0.0), (0.0, 0.0, 0.68), tips, 0.68)
 
 
+# --- four-legged animals (spec-quadruped) ------------------------------------------
+
+def _limb(bld, pts, r0, r1, ring=10):
+    n = len(pts)
+    _tube(bld, pts, [r0 + (r1 - r0) * k / (n - 1) for k in range(n)], ring=ring)
+
+
+def _polyline(points, per=6):
+    out = []
+    for a, b in zip(points, points[1:]):
+        for k in range(per):
+            out.append(M.lerp(a, b, k / per))
+    out.append(points[-1])
+    return out
+
+
+def dog(name="dog"):
+    """Body along Y (head at -Y), four legs standing under it (front: elbow
+    back, wrist; hind: knee forward, hock back), neck up to a head, a tail.
+    1 BL from nose to tail tip."""
+    bld = _Builder()
+    # body: shoulders at y=-0.2, hips at y=0.15, height ~0.42
+    body = [(0.0, -0.26 + 0.5 * k / 12, 0.42 + 0.02 * math.sin(math.pi * k / 12)) for k in range(13)]
+    _tube(bld, body, [0.11 + 0.02 * math.sin(math.pi * k / 12) for k in range(13)], ring=14)
+    neck = _polyline([(0.0, -0.25, 0.46), (0.0, -0.33, 0.58), (0.0, -0.38, 0.64)], 4)
+    _limb(bld, neck, 0.08, 0.065)
+    _ellipsoid(bld, (0.0, -0.42, 0.66), (0.07, 0.1, 0.07), nu=14, nv=8)
+    nose = (0.0, -0.5, 0.64)
+    tail = _polyline([(0.0, 0.25, 0.46), (0.0, 0.36, 0.52), (0.0, 0.48, 0.56)], 4)
+    _limb(bld, tail, 0.035, 0.015)
+    legs, m = {}, {}
+    for side, x in (("L", 0.07), ("R", -0.07)):
+        # front: shoulder, elbow (back), wrist, paw (fore)
+        fr = [(x, -0.2, 0.4), (x, -0.17, 0.25), (x, -0.19, 0.08), (x, -0.22, 0.0)]
+        hd = [(x, 0.15, 0.4), (x, 0.09, 0.25), (x, 0.16, 0.1), (x, 0.15, 0.0)]
+        for k, pts in ((1, fr), (2, hd)):
+            _limb(bld, _polyline(pts, 5), 0.045, 0.028)
+            c = f"leg_{side}{k}"
+            m[f"mk_{c}_root"], m[f"mk_{c}_knee"], m[f"mk_{c}_ankle"], m[f"mk_{c}_tip"] = pts
+    m.update({"mk_head": nose, "mk_tail": tail[-1], "mk_neck": (0.0, -0.25, 0.46),
+              "mk_hips": (0.0, 0.15, 0.42), "mk_shoulders": (0.0, -0.2, 0.42), "mk_ground": (0.0, 0.0, 0.0)})
+    out = _truth(m, name)
+    out["body"] = "quadruped"
+    return Mesh(bld.positions, bld.triangles, name=name), out
+
+
+def lizard(name="lizard"):
+    """Low body along Y, legs sprawled out to the sides (elbows and knees out),
+    a long tail; 1 BL from snout to tail tip."""
+    bld = _Builder()
+    body = [(0.0, -0.3 + 0.4 * k / 12, 0.1) for k in range(13)]
+    _tube(bld, body, [0.06 + 0.015 * math.sin(math.pi * k / 12) for k in range(13)], ring=12)
+    _ellipsoid(bld, (0.0, -0.36, 0.1), (0.05, 0.08, 0.04), nu=14, nv=8)
+    tail = _polyline([(0.0, 0.1, 0.1), (0.0, 0.3, 0.07), (0.0, 0.52, 0.04)], 6)
+    _limb(bld, tail, 0.045, 0.01)
+    m = {}
+    for side, sx in (("L", 1.0), ("R", -1.0)):
+        fr = [(sx * 0.05, -0.2, 0.1), (sx * 0.14, -0.2, 0.13), (sx * 0.17, -0.22, 0.02), (sx * 0.19, -0.26, 0.0)]
+        hd = [(sx * 0.05, 0.06, 0.1), (sx * 0.15, 0.06, 0.13), (sx * 0.19, 0.08, 0.02), (sx * 0.22, 0.12, 0.0)]
+        for k, pts in ((1, fr), (2, hd)):
+            _limb(bld, _polyline(pts, 5), 0.025, 0.015)
+            c = f"leg_{side}{k}"
+            m[f"mk_{c}_root"], m[f"mk_{c}_knee"], m[f"mk_{c}_ankle"], m[f"mk_{c}_tip"] = pts
+    m.update({"mk_head": (0.0, -0.44, 0.1), "mk_tail": tail[-1], "mk_ground": (0.0, 0.0, 0.0)})
+    out = _truth(m, name)
+    out["body"] = "quadruped"
+    return Mesh(bld.positions, bld.triangles, name=name), out
+
+
 KINDS = {
     "fish": fish,
     "fish_nodorsal": lambda: fish(dorsal=False, ventral=False, name="fish_nodorsal"),
@@ -467,7 +536,10 @@ KINDS = {
     "mushroom": mushroom,
     "plant": plant,
     "octopus": octopus,
+    "dog": dog,
+    "lizard": lizard,
 }
+QUADRUPED_KINDS = ("dog", "lizard")
 GENERIC_KINDS = ("slime", "mushroom", "plant", "octopus")
 
 

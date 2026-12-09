@@ -12,7 +12,7 @@ import json
 import math
 import os
 
-from . import checks, generic, legs, pose
+from . import checks, generic, legs, pose, quadruped
 from .core import clip as clipmod
 from .core import keys as keymod
 from .core import mathutil as M
@@ -20,6 +20,7 @@ from .core.evaluate import evaluate
 from .geometry import analyze as analyzemod
 from .geometry import analyze_generic
 from .geometry import analyze_legs
+from .geometry import analyze_quad
 from .geometry import cleanup
 from .geometry import creatures
 from .geometry import rig as rigmod
@@ -31,6 +32,7 @@ DEFAULT_THRESHOLDS = os.path.join(ROOT, "thresholds.json")
 DEFAULT_CLIPS = os.path.join(ROOT, "presets", "clips")
 DEFAULT_LEGGED_CLIPS = os.path.join(ROOT, "presets", "legged")
 DEFAULT_GENERIC_CLIPS = os.path.join(ROOT, "presets", "generic")
+DEFAULT_QUADRUPED_CLIPS = os.path.join(ROOT, "presets", "quadruped")
 
 
 def load_thresholds(path=None, profile=None, max_bones=None, max_influences=None):
@@ -80,7 +82,7 @@ def _markers_from(source):
     return out
 
 
-BODIES = ("auto", "fish", "legged", "generic")
+BODIES = ("auto", "fish", "legged", "quadruped", "generic")
 
 
 def analyze_model(mesh, body="auto"):
@@ -92,6 +94,14 @@ def analyze_model(mesh, body="auto"):
         raise ValueError(f"body must be one of {', '.join(BODIES)}")
     if body == "generic":
         return analyze_generic.analyze(mesh, up=(0.0, 0.0, 1.0))
+    if body in ("auto", "quadruped"):
+        # Four feet on the ground first: the legged analysis would take a
+        # dog's head and tail for two more legs (spec-quadruped).
+        an = analyze_quad.analyze(mesh, up=(0.0, 0.0, 1.0))
+        if an is not None:
+            return an
+        if body == "quadruped":
+            raise ValueError("no four-legged animal found (needs 4 feet on the ground and a head)")
     if body in ("auto", "legged"):
         an = analyze_legs.analyze(mesh, up=(0.0, 0.0, 1.0))
         if an is not None:
@@ -178,6 +188,8 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
     for c in clips:
         ev = evaluate(c, rig.skeleton)
         settled = 0.0
+        if rig.quadruped:
+            quadruped.anchor_body(ev, rig)
         if rig.legs:
             _, settled = legs.fit_body(ev, rig, body)
         if rig.generic:
@@ -279,7 +291,9 @@ def run(out_path, model=None, kind=None, creature=None, clip_paths=None, th=None
     mesh, markers, bl, cj, notes = prepare(model, kind, creature, use_truth, up, body)
     legged = bool(rigmod.legs_in({k: v["pos"] for k, v in markers.items()}))
     generic = "mk_generic" in markers
-    default = DEFAULT_GENERIC_CLIPS if generic else DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS
+    quadruped = "mk_quadruped" in markers
+    default = (DEFAULT_GENERIC_CLIPS if generic else DEFAULT_QUADRUPED_CLIPS if quadruped
+               else DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS)
     clips = load_clips(clip_paths or [default])
     low = low_confidence(markers, th)
     if low and strict:

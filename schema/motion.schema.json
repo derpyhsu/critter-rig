@@ -494,9 +494,11 @@
                 "enum": [
                   "auto",
                   "alternating_tetrapod",
-                  "metachronal"
+                  "metachronal",
+                  "walk4",
+                  "gallop"
                 ],
-                "description": "alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. metachronal: a wave of steps from the front leg to the back, sides half a cycle apart (on a long body several waves, one every 12 pairs). auto: tetrapod up to 6 pairs, metachronal for more (a centipede).",
+                "description": "alternating_tetrapod: L1 R2 L3 R4 step together, then the other four. metachronal: a wave of steps from the front leg to the back, sides half a cycle apart (on a long body several waves, one every 12 pairs). auto: tetrapod up to 6 pairs, metachronal for more (a centipede). Four legs: tetrapod is a trot; walk4 the four-beat walk (one foot at a time, use duty 0.7 or more); gallop: hinds, then fores (a run, duty 0.5).",
                 "default": "auto"
               },
               "direction": {

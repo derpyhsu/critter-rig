@@ -54,6 +54,7 @@ class Rig:
         # Generic shapes: per limb chain {"points": [root .. tip]} (spec-generic).
         self.limbs = limbs or {}
         self.generic = False
+        self.quadruped = False
 
     def index(self, name):
         for i, j in enumerate(self.joints):
@@ -265,7 +266,7 @@ def resample(points, n):
     return out
 
 
-def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
+def allocate_legged(n_legs, fins_present, thresholds, n_splits=0, quadruped=False):
     """Bone counts for a legged creature (spec-v0.2-legs §4.3). Legs are never
     dropped: a missing leg is a visible error, not a performance trade.
 
@@ -283,7 +284,12 @@ def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
     # segments (a mantis: head, prothorax, thorax, abdomen).
     spine_up = min(lb.get("spine_segments_max", lb["spine_max"]), 1 + n_splits)
     myriapod = n_legs > MYRIAPOD_LEGS
-    if myriapod:
+    if quadruped:
+        # A four-legged animal: one line from the nose over the neck, back
+        # and tail, evenly boned (spec-quadruped).
+        spine = spine_up = lb.get("spine_quadruped", 9)
+        myriapod = True
+    elif myriapod:
         # A centipede: a long body of many like segments that bends all
         # along. Evenly spaced bones, as many as the profile gives.
         spine = spine_up = lb.get("spine_myriapod", 8)
@@ -376,7 +382,8 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         limb_bones = max(1, gb["limb_bones"])
         has_tail_fin = False
     elif legs:
-        n_spine, leg_bones, fins, notes = allocate_legged(len(legs), fins_present, thresholds, len(splits))
+        n_spine, leg_bones, fins, notes = allocate_legged(len(legs), fins_present, thresholds, len(splits),
+                                                          quadruped="mk_quadruped" in markers)
         has_tail_fin = "tail_fin" in fins
     else:
         n_spine, fins, notes = allocate(fins_present, thresholds, fin_bones)
@@ -391,7 +398,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     # body's segment joints found by the analysis, most important first
     # (spec-v0.2-legs §6.5).
     su = [i / n_spine for i in range(n_spine)]
-    if legs and n_spine > 2 and len(legs) <= MYRIAPOD_LEGS:
+    if legs and n_spine > 2 and len(legs) <= MYRIAPOD_LEGS and "mk_quadruped" not in markers:
         # Most important joints first; a joint closer than SEGMENT_MIN to an
         # end of the body or to a joint already taken would make a sliver.
         cut = []
@@ -579,6 +586,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]
     rig = Rig(joints, skeleton, body_length, line, notes, leg_info, limb_info)
     rig.generic = generic
+    rig.quadruped = "mk_quadruped" in markers
     if leg_info:
         tips_z = [v["tip"][2] for v in leg_info.values()]
         rig.ground_z = markers["mk_ground"][2] if "mk_ground" in markers else min(tips_z)

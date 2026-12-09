@@ -1,6 +1,6 @@
 # critter-rig
 
-**Auto-rig and animate fish, eels, snakes, worms, spiders, insects and crabs — and, as a fallback, any other shape — then describe new motions in plain words.**
+**Auto-rig and animate fish, eels, snakes, worms, spiders, insects, crabs and four-legged animals — and, as a fallback, any other shape — then describe new motions in plain words.**
 
 Mixamo does this for humanoids. critter-rig does it for creatures with one long spine, and for many-legged ones like spiders: drop in a model, it finds the head, tail, up direction and fins, builds a skeleton, skins it, and bakes a set of animations into a `.glb` you can load in any engine. New motions are short JSON files, so an AI agent (or you) can write "jolt back, then whip the tail twice" and get a clip that passes its checks.
 
@@ -38,6 +38,7 @@ model.glb ──▶ markers ──▶ skeleton ──▶ skin weights ──▶ 
 - **Legs that stay planted.** 2-bone IK baked into plain keys: feet stay on the ground while the body bobs, turns or gets hit. Strides, turns and raised legs are fitted to how far each leg can reach; legs modelled straight (a beetle's) stand a little closer in so the knees can bend.
 - **Checks on every clip.** Loop seams, joint limits, root motion policy, key reduction error, scale leaking into child bones, and a read-back of the exported file. Legged clips also check foot slip, feet and knees through the floor, legs out of reach, knees flipping and legs tangling. The rig is checked too: bone budget, bones per vertex, and skin weights that flip between neighbouring vertices (creases at fin roots).
 - **Many legs, held limbs and tails.** A centipede's twenty-odd pairs walk in a wave while its body slithers in an S from head to tail; a mantis's raptorial forelegs and a whip scorpion's claws are found as held limbs that stay off the ground; antennae, whips and trailing legs are told apart by length and where they sit.
+- **Four-legged animals.** A dog or a lizard: four feet on the ground, a head and a tail are found from the shape; the body line runs from the nose over the neck and back to the tail tip, and each leg bends the way it was modelled (elbows back, knees forward). New gaits `walk4` (one foot at a time) and `gallop`; the body stays still while the head snaps or looks around. See [`docs/spec-quadruped.md`](docs/spec-quadruped.md).
 - **A fallback for any shape.** A slime, a mushroom, a potted plant, an octopus: a shape that is neither a long body nor a body on legs gets a trunk and limbs found from the shape itself (each tentacle or leaf its own chain) and generic clips (`idle`, `happy`, `hop`, `hit`, `death`, …). Target limbs with `limbs` or `limb_01`…; `wave` takes a `stagger` so limbs move one after another. See [`docs/spec-generic.md`](docs/spec-generic.md).
 - **Made for real scans.** Colour cards and other stray parts are dropped, the head-tail axis comes from the legs' mirror symmetry (a crab is wider than long), horns are not taken for legs, and legs hidden under the body or against each other are found from their stubs. Everything it guessed is listed in the report.
 - **Performance profiles.** `mobile_low`, `mobile`, `hero` set bone budget, bones per vertex and key tolerance; the rig shrinks to fit and says what it cut. Legged creatures have no fixed cap: every leg gets the profile's bones (a 10-legged crab gets 30 bones on `mobile`); `--max-bones` sets one.
@@ -121,7 +122,7 @@ Override with `--max-bones`, `--max-influences`, `--fin-bones`. When the budget 
 
 ## Limits
 
-- Made for: one spine, or a body with legs, from 2–5 pairs (spiders, insects, crabs) to a centipede's 20 or so. Anything else gets the generic trunk-and-limbs rig: it moves, but a humanoid or a dog will not walk yet (a humanoid spec is drafted). No wings or jaws (a "bite" needs a mouth bone).
+- Made for: one spine, or a body with legs, from 2–5 pairs (spiders, insects, crabs) to a centipede's 20 or so. Four-legged animals walk, trot and gallop (tried on generated test animals so far). Anything else gets the generic trunk-and-limbs rig: it moves, but a humanoid will not walk yet (a humanoid spec is drafted). No wings or jaws (a "bite" needs a mouth bone).
 - Legged clips assume flat ground; the IK is baked into the clip.
 - Skin weights are a distance-based preview. Fine for judging motion; production weights should come from Blender (planned).
 - Small fins (e.g. thin ventral fins) can be missed; add them in `creature.json`.

@@ -1,0 +1,19 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "turn_left",
+ "description": "Turns left on the spot; the engine turns the object at the speed in the report.",
+ "fps": 30,
+ "frames": 32,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "gait",
+   "cycles": 1,
+   "direction": "turn_left",
+   "turn_deg": 30,
+   "lift": 0.06,
+   "duty": 0.65,
+   "bob": 0.008
+  }
+ ]
+}
