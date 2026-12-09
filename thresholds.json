@@ -4,21 +4,24 @@
     "mobile_low": {
       "description": "Many creatures on screen on low-end phones: fewest bones, 2 influences, coarser keys.",
       "bones": { "max": 10, "spine_max": 6, "spine_min": 4, "fin_max_per_chain": 1,
-                 "legged": { "spine_max": 1, "spine_min": 1, "leg_bones": 2, "spine_myriapod": 6 } },
+                 "legged": { "spine_max": 1, "spine_min": 1, "leg_bones": 2, "spine_myriapod": 6 },
+                 "generic": { "spine": 3, "limb_bones": 2 } },
       "skin": { "max_influences": 2, "min_weight": 0.02, "max_weight_gradient": 80 },
       "keys": { "reduce_tolerance_deg": 0.6, "reduce_tolerance_bl": 0.003, "reduce_tolerance_scale": 0.004 }
     },
     "mobile": {
       "description": "Default for phones.",
       "bones": { "max": 16, "spine_max": 10, "spine_min": 5, "fin_max_per_chain": 3,
-                 "legged": { "spine_max": 2, "spine_min": 1, "leg_bones": 3, "spine_segments_max": 4, "spine_myriapod": 12 } },
+                 "legged": { "spine_max": 2, "spine_min": 1, "leg_bones": 3, "spine_segments_max": 4, "spine_myriapod": 12 },
+                 "generic": { "spine": 5, "limb_bones": 3 } },
       "skin": { "max_influences": 4, "min_weight": 0.01 },
       "keys": { "reduce_tolerance_deg": 0.25, "reduce_tolerance_bl": 0.001, "reduce_tolerance_scale": 0.002 }
     },
     "hero": {
       "description": "Boss or close-up creatures: smoother bends, finer keys.",
       "bones": { "max": 32, "spine_max": 20, "spine_min": 8, "fin_max_per_chain": 3,
-                 "legged": { "spine_max": 2, "spine_min": 1, "leg_bones": 4, "spine_segments_max": 5, "spine_myriapod": 16 } },
+                 "legged": { "spine_max": 2, "spine_min": 1, "leg_bones": 4, "spine_segments_max": 5, "spine_myriapod": 16 },
+                 "generic": { "spine": 8, "limb_bones": 4 } },
       "skin": { "max_influences": 4, "min_weight": 0.005 },
       "keys": { "reduce_tolerance_deg": 0.1, "reduce_tolerance_bl": 0.0005, "reduce_tolerance_scale": 0.001 }
     }

@@ -203,7 +203,7 @@ def main(argv=None):
     p.add_argument("--up", choices=("z", "y"), default="z", help=".obj up axis")
     p.add_argument("--strict", action="store_true", help="stop when markers are low confidence")
     p.add_argument("--body", choices=pipeline.BODIES, default="auto",
-                   help="auto: find legs if there are any (spiders, insects), else one spine (fish)")
+                   help="auto: legs if there are any (spiders, insects), else one spine for a long body (fish), else the generic trunk-and-limbs rig (any other shape)")
     p.set_defaults(fn=cmd_preview)
 
     p = sub.add_parser("analyze", help="place markers on a model -> creature.json")

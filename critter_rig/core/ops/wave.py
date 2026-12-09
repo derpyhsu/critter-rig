@@ -13,6 +13,9 @@ PARAMS = [
     P.Param("wavelength", "number", default=1.0, exclusive_minimum=0, maximum=20,
             doc="Wave length along the body, in BL. Shorter = more S-bends."),
     P.Param("phase", "number", default=0, minimum=-360, maximum=360, doc="Degrees."),
+    P.Param("stagger", "number", default=0, minimum=-360, maximum=360,
+            doc="Phase step from one chain to the next, degrees: with 'limbs' or 'fins' they wave "
+                "one after another instead of together."),
     P.DECAY,
     P.SPAN, P.FALLOFF, P.AMP_PROFILE, P.AT, P.ENVELOPE,
 ]
@@ -28,7 +31,10 @@ def evaluate(ctx, p, frame):
     axis = AXIS_INDEX[p["axis"]]
     phase = math.radians(p.get("phase", 0))
     out = {}
+    order = {}
     for b in ctx.skeleton.resolve(p["target"]):
+        order.setdefault(b.chain, len(order))
+        chain_phase = math.radians(p.get("stagger", 0)) * order[b.chain]
         length = ctx.skeleton.lengths.get(b.chain, 1.0) or 1.0
         lam_u = p["wavelength"] / length
         w = chain_weight(p, b)
@@ -36,6 +42,6 @@ def evaluate(ctx, p, frame):
             continue
         d = Delta()
         d.rot[axis] = p["amp"] * w * gain * math.sin(
-            2.0 * math.pi * x - 2.0 * math.pi * b.u / lam_u + phase)
+            2.0 * math.pi * x - 2.0 * math.pi * b.u / lam_u + phase - chain_phase)
         out[b.name] = d
     return out

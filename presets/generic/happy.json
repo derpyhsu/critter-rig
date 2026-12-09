@@ -1,0 +1,61 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "happy",
+ "description": "Happy wiggle: sways side to side, bobs, limbs wave one after another.",
+ "fps": 30,
+ "frames": 40,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "wave",
+   "axis": "yaw",
+   "amp": 7,
+   "cycles": 2,
+   "wavelength": 3,
+   "amp_profile": {
+    "type": "power",
+    "p": 1.0,
+    "min": 0.3
+   }
+  },
+  {
+   "op": "translate",
+   "dir": "up",
+   "amount": 0.03,
+   "curve": "ease_in_out",
+   "at": [
+    0,
+    10
+   ],
+   "return": true,
+   "return_at": [
+    10,
+    20
+   ]
+  },
+  {
+   "op": "translate",
+   "dir": "up",
+   "amount": 0.03,
+   "curve": "ease_in_out",
+   "at": [
+    20,
+    30
+   ],
+   "return": true,
+   "return_at": [
+    30,
+    40
+   ]
+  },
+  {
+   "op": "wave",
+   "target": "limbs",
+   "axis": "pitch",
+   "amp": 18,
+   "cycles": 2,
+   "wavelength": 1.5,
+   "stagger": 60
+  }
+ ]
+}

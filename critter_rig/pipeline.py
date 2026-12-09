@@ -18,6 +18,7 @@ from .core import keys as keymod
 from .core import mathutil as M
 from .core.evaluate import evaluate
 from .geometry import analyze as analyzemod
+from .geometry import analyze_generic
 from .geometry import analyze_legs
 from .geometry import cleanup
 from .geometry import creatures
@@ -29,6 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_THRESHOLDS = os.path.join(ROOT, "thresholds.json")
 DEFAULT_CLIPS = os.path.join(ROOT, "presets", "clips")
 DEFAULT_LEGGED_CLIPS = os.path.join(ROOT, "presets", "legged")
+DEFAULT_GENERIC_CLIPS = os.path.join(ROOT, "presets", "generic")
 
 
 def load_thresholds(path=None, profile=None, max_bones=None, max_influences=None):
@@ -78,21 +80,26 @@ def _markers_from(source):
     return out
 
 
-BODIES = ("auto", "fish", "legged")
+BODIES = ("auto", "fish", "legged", "generic")
 
 
 def analyze_model(mesh, body="auto"):
     """Markers for a model in creature space. body: 'auto' tries the legged
-    analysis first (spec-v0.2-legs §5) and falls back to the single-spine one
-    when fewer than 6 legs are found; 'fish' or 'legged' forces one."""
+    analysis first (spec-v0.2-legs §5); without 6 legs, a long body (fish,
+    snake) gets the single-spine analysis and any other shape the generic
+    one (spec-generic). 'fish', 'legged' or 'generic' forces one."""
     if body not in BODIES:
         raise ValueError(f"body must be one of {', '.join(BODIES)}")
+    if body == "generic":
+        return analyze_generic.analyze(mesh, up=(0.0, 0.0, 1.0))
     if body in ("auto", "legged"):
         an = analyze_legs.analyze(mesh, up=(0.0, 0.0, 1.0))
         if an is not None:
             return an
         if body == "legged":
             raise ValueError("no legs found (needs at least 6 long, thin parts growing from the body)")
+    if body == "auto" and analyze_generic.elongation(mesh) < analyze_generic.LONG_BODY:
+        return analyze_generic.analyze(mesh, up=(0.0, 0.0, 1.0))
     return analyzemod.analyze(mesh, up=(0.0, 0.0, 1.0))
 
 
@@ -266,7 +273,9 @@ def run(out_path, model=None, kind=None, creature=None, clip_paths=None, th=None
     th = th or load_thresholds()
     mesh, markers, bl, cj, notes = prepare(model, kind, creature, use_truth, up, body)
     legged = bool(rigmod.legs_in({k: v["pos"] for k, v in markers.items()}))
-    clips = load_clips(clip_paths or [DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS])
+    generic = "mk_generic" in markers
+    default = DEFAULT_GENERIC_CLIPS if generic else DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS
+    clips = load_clips(clip_paths or [default])
     low = low_confidence(markers, th)
     if low and strict:
         return {"stopped": True, "low_confidence": low, "creature": cj, "notes": notes}

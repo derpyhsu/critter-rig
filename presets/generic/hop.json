@@ -1,0 +1,96 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "hop",
+ "description": "Hops: squashes down, springs up stretched, lands and squashes, settles.",
+ "fps": 30,
+ "frames": 36,
+ "tracks": [
+  {
+   "op": "scale",
+   "factor": [
+    1.15,
+    1.15,
+    0.8
+   ],
+   "curve": "ease_out",
+   "at": [
+    0,
+    6
+   ],
+   "return": true,
+   "return_at": [
+    6,
+    10
+   ]
+  },
+  {
+   "op": "scale",
+   "factor": [
+    0.92,
+    0.92,
+    1.12
+   ],
+   "curve": "ease_out",
+   "at": [
+    9,
+    14
+   ],
+   "return": true,
+   "return_at": [
+    14,
+    22
+   ]
+  },
+  {
+   "op": "translate",
+   "dir": "up",
+   "amount": 0.3,
+   "curve": "ease_out",
+   "at": [
+    8,
+    18
+   ],
+   "return": true,
+   "return_at": [
+    18,
+    26
+   ],
+   "return_curve": "ease_in"
+  },
+  {
+   "op": "scale",
+   "factor": [
+    1.12,
+    1.12,
+    0.85
+   ],
+   "curve": "ease_out",
+   "at": [
+    26,
+    29
+   ],
+   "return": true,
+   "return_at": [
+    29,
+    36
+   ],
+   "return_curve": "elastic_out"
+  },
+  {
+   "op": "curl",
+   "target": "limbs",
+   "axis": "pitch",
+   "angle": -25,
+   "curve": "ease_out",
+   "at": [
+    8,
+    16
+   ],
+   "return": true,
+   "return_at": [
+    22,
+    32
+   ]
+  }
+ ]
+}

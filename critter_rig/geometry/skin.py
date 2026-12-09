@@ -56,7 +56,10 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             _hat_at(w, spine, spine_bounds, s, total)
     proj = _fast_projector(rig.centerline)
 
-    legs = getattr(rig, "legs", {}) or {}
+    # Generic shapes' limbs (a tentacle, a leaf) are skinned like legs: each
+    # weights only its own vertices, found by walking the surface from its tip.
+    legs = dict(getattr(rig, "legs", {}) or {})
+    legs.update(getattr(rig, "limbs", {}) or {})
     fins, leg_idx = {}, {}
     for i, j in enumerate(joints):
         if j.chain in legs:
@@ -268,7 +271,7 @@ def gradient(mesh, weights, body_length, rig=None):
             return None
         k = max(w, key=w.get)
         c = chain_of[k]
-        return c if c.startswith("leg_") else None
+        return c if c.startswith(("leg_", "limb_")) else None
 
     worst, where = 0.0, None
     for a, b in edges(mesh, ids):
@@ -280,7 +283,7 @@ def gradient(mesh, weights, body_length, rig=None):
         wb = dict(zip(weights.joints[vb], weights.weights[vb]))
         la, lb = leg_of(wa), leg_of(wb)
         if la and lb and la != lb:
-            continue          # two legs touching in the model: they move apart, a seam is right
+            continue          # two legs (limbs) touching in the model: they move apart, a seam is right
         j = max(abs(wa.get(k, 0.0) - wb.get(k, 0.0)) for k in set(wa) | set(wb))
         if j < MIN_STEP:
             continue          # too small to show, however short the edge
@@ -312,7 +315,8 @@ def _fin_tip(rig, chain, idx, joints):
 def _leg_path(rig, chain, idx):
     """(points, bone start fractions + [1.0]) for a leg: every bone head, then
     the tip; fractions are by length along the leg."""
-    pts = [rig.joints[i].pos for i in idx] + [rig.legs[chain]["tip"]]
+    info = rig.legs.get(chain) or getattr(rig, "limbs", {})[chain]
+    pts = [rig.joints[i].pos for i in idx] + [info["tip"]]
     seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
     total = sum(seg) or 1.0
     starts, acc = [], 0.0

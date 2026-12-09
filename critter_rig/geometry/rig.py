@@ -21,6 +21,8 @@ DEFAULT_THRESHOLDS = {
               "legged": dict(LEGGED_DEFAULT)},
 }
 _LEG_MARKER = re.compile(r"^mk_(leg_[LR][1-9][0-9]*)_root$")
+_LIMB_MARKER = re.compile(r"^mk_(limb_[0-9]{2})_root$")
+GENERIC_DEFAULT = {"spine": 5, "limb_bones": 3}
 # How a leg's bones split its two parts (root->knee, knee->tip), by bone count
 # (spec-v0.2-legs §6.1). The knee is always a joint.
 LEG_SPLITS = {2: ((1.0,), (1.0,)), 3: ((1.0,), (0.65, 0.35)), 4: ((0.3, 0.7), (0.65, 0.35))}
@@ -39,7 +41,7 @@ class Joint:
 
 
 class Rig:
-    def __init__(self, joints, skeleton, body_length, centerline, notes, legs=None):
+    def __init__(self, joints, skeleton, body_length, centerline, notes, legs=None, limbs=None):
         self.joints = joints
         self.skeleton = skeleton
         self.body_length = body_length
@@ -49,6 +51,9 @@ class Rig:
         # is the unit direction the knee bulges out to (the IK pole).
         self.legs = legs or {}
         self.ground_z = None           # legged: height of the flat ground
+        # Generic shapes: per limb chain {"points": [root .. tip]} (spec-generic).
+        self.limbs = limbs or {}
+        self.generic = False
 
     def index(self, name):
         for i, j in enumerate(self.joints):
@@ -221,6 +226,45 @@ def legs_in(markers):
     return sorted(out)
 
 
+def limbs_in(markers):
+    """Limb chains of a generic shape (limb_01 ..) with root and tip markers, sorted."""
+    out = []
+    for k in markers:
+        m = _LIMB_MARKER.match(k)
+        if m and f"mk_{m.group(1)}_tip" in markers:
+            out.append(m.group(1))
+    return sorted(out)
+
+
+def limb_points(markers, chain):
+    """A limb's marker polyline: root, p1, p2 .., tip."""
+    pts = [markers[f"mk_{chain}_root"]]
+    k = 1
+    while f"mk_{chain}_p{k}" in markers:
+        pts.append(markers[f"mk_{chain}_p{k}"])
+        k += 1
+    pts.append(markers[f"mk_{chain}_tip"])
+    return pts
+
+
+def resample(points, n):
+    """n + 1 points evenly along a polyline by length (n bones' heads and the tip)."""
+    seg = [M.dist(a, b) for a, b in zip(points, points[1:])]
+    total = sum(seg)
+    out = []
+    for k in range(n + 1):
+        want = total * k / n
+        acc = 0.0
+        for (a, b), s_ in zip(zip(points, points[1:]), seg):
+            if acc + s_ >= want - 1e-12:
+                out.append(M.lerp(a, b, 0.0 if s_ == 0 else min(1.0, (want - acc) / s_)))
+                break
+            acc += s_
+        else:
+            out.append(points[-1])
+    return out
+
+
 def allocate_legged(n_legs, fins_present, thresholds, n_splits=0):
     """Bone counts for a legged creature (spec-v0.2-legs §4.3). Legs are never
     dropped: a missing leg is a visible error, not a performance trade.
@@ -323,7 +367,15 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         fins_present.append("tail_fin")
     legs = legs_in(markers)
     splits = sorted((k for k in markers if k.startswith("mk_body_split_")), key=lambda k: int(k.rsplit("_", 1)[1]))
-    if legs:
+    generic = "mk_generic" in markers
+    limbs = limbs_in(markers) if generic else []
+    if generic:
+        gb = dict(GENERIC_DEFAULT)
+        gb.update(thresholds["bones"].get("generic", {}))
+        n_spine, fins, notes, leg_bones = max(2, gb["spine"]), {}, [], 0
+        limb_bones = max(1, gb["limb_bones"])
+        has_tail_fin = False
+    elif legs:
         n_spine, leg_bones, fins, notes = allocate_legged(len(legs), fins_present, thresholds, len(splits))
         has_tail_fin = "tail_fin" in fins
     else:
@@ -369,6 +421,24 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     chains = {"spine": list(su)}
     lengths = {"spine": spine_len / body_length}
     leg_info = {}
+    limb_info = {}
+    for chain in limbs:
+        # A limb hangs off the body bone nearest its root; its bones follow
+        # the limb's own line (a curled tentacle, a leaf).
+        pts = resample(limb_points(markers, chain), limb_bones)
+        parent = spine_of(project(line, pts[0])[0])
+        total = sum(M.dist(a, b) for a, b in zip(pts, pts[1:]))
+        if total < 1e-6:
+            raise RigError(f"{chain}: root and tip markers are at the same place")
+        for k in range(limb_bones):
+            rot = bone_frame(M.sub(pts[k + 1], pts[k]), up)
+            joints.append(Joint(f"{chain}_{k:02d}", parent, chain, k / limb_bones, pts[k], rot))
+            parent = len(joints) - 1
+        chains[chain] = [k / limb_bones for k in range(limb_bones)]
+        lengths[chain] = total / body_length
+        limb_info[chain] = {"points": pts, "tip": pts[-1]}
+    if generic:
+        notes.append(f"generic shape: trunk of {n_spine} bones, {len(limbs)} limbs of {limb_bones}")
     for chain in sorted(list(fins) + legs):
         if chain in legs:
             root, knee, tip = (markers[f"mk_{chain}_{p}"] for p in ("root", "knee", "tip"))
@@ -507,7 +577,8 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]
-    rig = Rig(joints, skeleton, body_length, line, notes, leg_info)
+    rig = Rig(joints, skeleton, body_length, line, notes, leg_info, limb_info)
+    rig.generic = generic
     if leg_info:
         tips_z = [v["tip"][2] for v in leg_info.values()]
         rig.ground_z = markers["mk_ground"][2] if "mk_ground" in markers else min(tips_z)

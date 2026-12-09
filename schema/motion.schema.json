@@ -149,7 +149,7 @@
                 "enum": [
                   "spine"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "spine"
               },
               "amount": {
@@ -251,9 +251,22 @@
                   "fin_D",
                   "fin_V",
                   "tail_fin",
-                  "fins"
+                  "fins",
+                  "limbs",
+                  "limb_01",
+                  "limb_02",
+                  "limb_03",
+                  "limb_04",
+                  "limb_05",
+                  "limb_06",
+                  "limb_07",
+                  "limb_08",
+                  "limb_09",
+                  "limb_10",
+                  "limb_11",
+                  "limb_12"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "spine"
               },
               "axis": {
@@ -370,7 +383,7 @@
                   "fin_V",
                   "tail_fin"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "fins"
               },
               "axis": {
@@ -468,7 +481,7 @@
                   "leg_R4",
                   "leg_R5"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "legs"
               },
               "cycles": {
@@ -586,7 +599,7 @@
                   "leg_R4",
                   "leg_R5"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "legs"
               },
               "amount": {
@@ -689,7 +702,7 @@
                   "leg_R4",
                   "leg_R5"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "legs"
               },
               "amount": {
@@ -872,7 +885,7 @@
                   "leg_R4",
                   "leg_R5"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "legs_front"
               },
               "offset": {
@@ -970,7 +983,7 @@
                 "enum": [
                   "root"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "root"
               },
               "angle": {
@@ -1054,9 +1067,22 @@
                   "fin_D",
                   "fin_V",
                   "tail_fin",
-                  "fins"
+                  "fins",
+                  "limbs",
+                  "limb_01",
+                  "limb_02",
+                  "limb_03",
+                  "limb_04",
+                  "limb_05",
+                  "limb_06",
+                  "limb_07",
+                  "limb_08",
+                  "limb_09",
+                  "limb_10",
+                  "limb_11",
+                  "limb_12"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "root"
               },
               "axis": {
@@ -1167,7 +1193,7 @@
                 "enum": [
                   "root"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "root"
               },
               "factor": {
@@ -1281,9 +1307,22 @@
                   "fin_D",
                   "fin_V",
                   "tail_fin",
-                  "fins"
+                  "fins",
+                  "limbs",
+                  "limb_01",
+                  "limb_02",
+                  "limb_03",
+                  "limb_04",
+                  "limb_05",
+                  "limb_06",
+                  "limb_07",
+                  "limb_08",
+                  "limb_09",
+                  "limb_10",
+                  "limb_11",
+                  "limb_12"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "root"
               },
               "amp": {
@@ -1399,7 +1438,7 @@
                 "enum": [
                   "root"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "root"
               },
               "dir": {
@@ -1492,9 +1531,22 @@
                   "fin_D",
                   "fin_V",
                   "tail_fin",
-                  "fins"
+                  "fins",
+                  "limbs",
+                  "limb_01",
+                  "limb_02",
+                  "limb_03",
+                  "limb_04",
+                  "limb_05",
+                  "limb_06",
+                  "limb_07",
+                  "limb_08",
+                  "limb_09",
+                  "limb_10",
+                  "limb_11",
+                  "limb_12"
                 ],
-                "description": "Which bones: root, a chain, or 'fins' for every fin chain.",
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
                 "default": "spine"
               },
               "axis": {
@@ -1535,6 +1587,13 @@
                 "minimum": -360,
                 "maximum": 360,
                 "description": "Degrees.",
+                "default": 0
+              },
+              "stagger": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360,
+                "description": "Phase step from one chain to the next, degrees: with 'limbs' or 'fins' they wave one after another instead of together.",
                 "default": 0
               },
               "decay": {

@@ -361,6 +361,98 @@ def _truth(markers, name):
     }
 
 
+# --- shapes that are neither a long body nor a body on legs (generic) -------------
+
+def _ellipsoid(bld, c, r, nu=16, nv=10, squash_bottom=1.0):
+    """A closed ellipsoid at c with radii r = (rx, ry, rz); the lower half's
+    height is scaled by squash_bottom (a slime sitting on the ground)."""
+    top = bld.v((c[0], c[1], c[2] + r[2]))
+    bottom = bld.v((c[0], c[1], c[2] - r[2] * squash_bottom))
+    rings = []
+    for j in range(1, nv):
+        th = math.pi * j / nv
+        z = math.cos(th)
+        k = squash_bottom if z < 0 else 1.0
+        rings.append([bld.v((c[0] + r[0] * math.sin(th) * math.cos(2 * math.pi * i / nu),
+                             c[1] + r[1] * math.sin(th) * math.sin(2 * math.pi * i / nu),
+                             c[2] + r[2] * z * k)) for i in range(nu)])
+    for i in range(nu):
+        i1 = (i + 1) % nu
+        bld.triangles.append((top, rings[0][i], rings[0][i1]))
+        bld.triangles.append((bottom, rings[-1][i1], rings[-1][i]))
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(nu):
+            i1 = (i + 1) % nu
+            bld.quad(r0[i], r1[i], r1[i1], r0[i1])
+
+
+def _generic_truth(name, base, top, limbs, height):
+    """True trunk ends (base on the ground, top) and limb tips; generic shapes
+    are 1 BL tall or long, whichever is larger."""
+    t = {"mk_head": base, "mk_tail": top}
+    for k, tip in enumerate(limbs, 1):
+        t[f"mk_limb_{k:02d}_tip"] = tip
+    out = _truth(t, name)
+    out["body"] = "generic"
+    out["height"] = height
+    return out
+
+
+def slime(name="slime"):
+    """A blob sitting on the ground: no long axis, no limbs."""
+    bld = _Builder()
+    _ellipsoid(bld, (0.0, 0.0, 0.32), (0.5, 0.45, 0.4), nu=24, nv=14, squash_bottom=0.8)
+    return Mesh(bld.positions, bld.triangles, name=name), \
+        _generic_truth(name, (0.0, 0.0, 0.0), (0.0, 0.0, 0.72), [], 0.72)
+
+
+def mushroom(name="mushroom"):
+    """A stem standing up with a wide cap on top."""
+    bld = _Builder()
+    stem = [(0.0, 0.0, 0.02 + 0.5 * k / 10) for k in range(11)]
+    _tube(bld, stem, [0.12 - 0.02 * k / 10 for k in range(11)], ring=12)
+    _ellipsoid(bld, (0.0, 0.0, 0.6), (0.5, 0.5, 0.22), nu=24, nv=12, squash_bottom=0.35)
+    return Mesh(bld.positions, bld.triangles, name=name), \
+        _generic_truth(name, (0.0, 0.0, 0.0), (0.0, 0.0, 0.82), [], 0.82)
+
+
+def plant(name="plant"):
+    """A curved stem with a round head and two leaves near the ground (a
+    potted-plant character)."""
+    bld = _Builder()
+    stem = [(0.04 * math.sin(math.pi * k / 12), 0.0, 0.02 + 0.6 * k / 12) for k in range(13)]
+    _tube(bld, stem, [0.05] * 13, ring=10)
+    _ellipsoid(bld, (0.0, 0.0, 0.78), (0.2, 0.2, 0.2), nu=18, nv=10)
+    tips = []
+    for side in (1.0, -1.0):
+        leaf = [(side * (0.04 + 0.32 * k / 8), 0.0, 0.12 + 0.12 * math.sin(math.pi * k / 8) - 0.04 * k / 8)
+                for k in range(9)]
+        _tube(bld, leaf, [0.05 * (1.0 - 0.7 * k / 8) for k in range(9)], ring=8)
+        tips.append(leaf[-1])
+    return Mesh(bld.positions, bld.triangles, name=name), \
+        _generic_truth(name, (0.0, 0.0, 0.0), (0.0, 0.0, 0.98), tips, 0.98)
+
+
+def octopus(arms=8, name="octopus"):
+    """A round head on arms that spread out over the ground."""
+    bld = _Builder()
+    _ellipsoid(bld, (0.0, 0.0, 0.42), (0.22, 0.22, 0.26), nu=20, nv=12)
+    tips = []
+    for k in range(arms):
+        a = 2 * math.pi * (k + 0.5) / arms
+        d = (math.cos(a), math.sin(a))
+        arm = []
+        for i in range(13):
+            t = i / 12
+            r = 0.08 + 0.4 * t
+            z = 0.26 * (1.0 - t) ** 2 + 0.03
+            arm.append((d[0] * r, d[1] * r, z))
+        _tube(bld, arm, [0.06 * (1.0 - 0.75 * i / 12) for i in range(13)], ring=8)
+        tips.append(arm[-1])
+    return Mesh(bld.positions, bld.triangles, name=name), \
+        _generic_truth(name, (0.0, 0.0, 0.0), (0.0, 0.0, 0.68), tips, 0.68)
+
+
 KINDS = {
     "fish": fish,
     "fish_nodorsal": lambda: fish(dorsal=False, ventral=False, name="fish_nodorsal"),
@@ -371,7 +463,12 @@ KINDS = {
     "spider_long": lambda: spider(leg_scale=1.5, name="spider_long"),
     "insect": lambda: spider(pairs=3, name="insect"),
     "crab": lambda: spider(pairs=5, name="crab"),
+    "slime": slime,
+    "mushroom": mushroom,
+    "plant": plant,
+    "octopus": octopus,
 }
+GENERIC_KINDS = ("slime", "mushroom", "plant", "octopus")
 
 
 def make(kind):

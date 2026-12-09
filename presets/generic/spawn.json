@@ -1,0 +1,47 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "spawn",
+ "description": "Appears: pops in from tiny with an overshoot, limbs unfurl.",
+ "fps": 30,
+ "frames": 24,
+ "tracks": [
+  {
+   "op": "scale",
+   "from": 0.001,
+   "factor": 1,
+   "curve": "back_out",
+   "at": [
+    0,
+    14
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "limbs",
+   "axis": "pitch",
+   "angle": -40,
+   "curve": "linear",
+   "at": [
+    0,
+    1
+   ],
+   "return": true,
+   "return_at": [
+    6,
+    20
+   ],
+   "return_curve": "back_out"
+  },
+  {
+   "op": "wave",
+   "axis": "yaw",
+   "amp": 5,
+   "freq_hz": 2,
+   "at": [
+    8,
+    24
+   ],
+   "decay": "linear"
+  }
+ ]
+}

@@ -118,6 +118,9 @@ class Skeleton:
         """Bones for a target name; [] when the creature lacks that chain."""
         if target == "root":
             return [self.bones[0]]
+        if target == "limbs":
+            return [b for chain in sorted(self.chains) if chain.startswith("limb_")
+                    for b in self.chains[chain]]
         if target == "fins":
             out = []
             for chain in sorted(self.chains):

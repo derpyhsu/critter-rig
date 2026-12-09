@@ -56,12 +56,17 @@ def clip_length(ev, th):
     return {"ok": n <= th["keys"]["max_clip_frames"], "value": f"{n} frames"}
 
 
+def _generic(rig):
+    return getattr(rig, "generic", False)
+
+
 def bone_count(rig, th):
     n = len(rig.joints)
     limit = th["bones"]["max"]
-    if getattr(rig, "legs", None):
-        limit = th["bones"].get("legged", {}).get("max")
-        if limit is None:       # legged: the count follows the creature (no cap set)
+    if getattr(rig, "legs", None) or _generic(rig):
+        key = "legged" if getattr(rig, "legs", None) else "generic"
+        limit = th["bones"].get(key, {}).get("max")
+        if limit is None:       # legged / generic: the count follows the creature (no cap set)
             return {"ok": True, "value": f"{n} (no cap)"}
     return {"ok": n <= limit, "value": f"{n} / {limit}"}
 

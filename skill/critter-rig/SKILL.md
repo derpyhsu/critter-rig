@@ -51,6 +51,7 @@ Read `schema/motion.schema.json` for the parameters. The ops:
 | `reach` | legged only: move feet to an `offset` (BL, x = outward); `follow` 1 rides with the body, 0 stays in the world | 舉腳、示威、揮腳、攻擊、挪一隻腳 |
 | `leg_curl` | legged only: fold legs in, knees up; folded legs ride with the body; `spread` 0 folds them along the body | 死掉縮腳、嚇到縮起來、空降時收腳 |
 | `knee_turn` | legged only: turn knees toward the belly (a creature on its back) | 翻肚、四腳朝天、仰躺掙扎 |
+| `limbs` targets | generic shapes (a slime, a plant, an octopus, anything that is not a long body or a body on legs): `limbs` = every limb, `limb_01`.. one. `curl` with `limbs` bends each limb by the whole angle; `wave` `stagger` (degrees) moves limbs one after another. On an upright trunk `yaw` sways side to side, `pitch` leans front/back; on a limb `pitch` raises or drops it. Presets: `presets/generic/` | 觸手擺動、葉子搖、史萊姆彈跳 |
 | `look` | legged, body split at its joints (insects): turn (`yaw`) or nod (`pitch`) the head about the neck, body still | 轉頭、東張西望、點頭、低頭看 |
 
 Words → numbers:
@@ -98,7 +99,7 @@ Bones are one cost, not the only one. In order of usual impact on mobile: number
 
 ## Limits
 
-- One spine, or a body with paired legs, from 2–5 pairs up to a centipede's twenty-odd. No four-legged vertebrates, wings or jaws yet.
+- One spine, or a body with paired legs, from 2–5 pairs up to a centipede's twenty-odd; any other shape gets a generic trunk-and-limbs rig (moves, but humanoids and four-legged animals do not walk yet). No wings or jaws yet.
 - Flat ground only; slopes need engine-side IK on top of the baked clip.
 - Preview weights are distance-based; final weights come from Blender bone heat.
 - Small fins (e.g. a thin ventral fin) can be missed; add them by hand.

@@ -6,8 +6,10 @@ generated JSON Schema (schema/motion.schema.json) both come from these.
 
 from . import curves
 
-TARGETS = ("root", "spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins")
-CHAIN_TARGETS = ("spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins")
+# Generic shapes (spec-generic): "limbs" is every limb, limb_01.. one.
+LIMB_TARGETS = ("limbs",) + tuple(f"limb_{k:02d}" for k in range(1, 13))
+TARGETS = ("root", "spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins") + LIMB_TARGETS
+CHAIN_TARGETS = ("spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins") + LIMB_TARGETS
 LEG_GROUPS = ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "legs_fore", "legs_hind",
               "group_A", "group_B")
 LEG_TARGETS = LEG_GROUPS + tuple(f"leg_{s}{k}" for s in "LR" for k in range(1, 6))
@@ -209,7 +211,8 @@ AMP_PROFILE_SCHEMA = {
 
 def target(default, allowed=TARGETS):
     return Param("target", "enum", default=default, values=tuple(allowed),
-                 doc="Which bones: root, a chain, or 'fins' for every fin chain.")
+                 doc="Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) "
+                     "'limbs' for every limb, limb_01.. for one.")
 
 
 SPAN = Param("span", "u_range", default=[0, 1],

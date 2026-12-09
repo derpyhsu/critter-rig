@@ -1,0 +1,40 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "turn_left",
+ "description": "Turns to the left, leaning into the turn, and back.",
+ "fps": 30,
+ "frames": 24,
+ "tracks": [
+  {
+   "op": "rotate",
+   "target": "root",
+   "axis": "yaw",
+   "angle": 35,
+   "curve": "ease_out",
+   "at": [
+    0,
+    9
+   ],
+   "return": true,
+   "return_at": [
+    12,
+    24
+   ]
+  },
+  {
+   "op": "curl",
+   "axis": "yaw",
+   "angle": 12,
+   "curve": "ease_out",
+   "at": [
+    0,
+    9
+   ],
+   "return": true,
+   "return_at": [
+    11,
+    22
+   ]
+  }
+ ]
+}

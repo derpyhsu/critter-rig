@@ -1,0 +1,41 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "idle",
+ "description": "Standing still: sways a little from the base up, breathes, limbs drift one after another.",
+ "fps": 30,
+ "frames": 60,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "wave",
+   "axis": "yaw",
+   "amp": 3,
+   "cycles": 1,
+   "wavelength": 2.5,
+   "amp_profile": {
+    "type": "power",
+    "p": 1.2,
+    "min": 0.2
+   }
+  },
+  {
+   "op": "scale",
+   "factor": [
+    1.03,
+    1.03,
+    0.97
+   ],
+   "curve": "ease_in_out",
+   "return": true
+  },
+  {
+   "op": "wave",
+   "target": "limbs",
+   "axis": "pitch",
+   "amp": 6,
+   "cycles": 1,
+   "wavelength": 2,
+   "stagger": 45
+  }
+ ]
+}
