@@ -1,0 +1,59 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "huntsman_look_dash",
+ "description": "高腳蜘蛛緊張地左右張望，然後突然往前衝",
+ "fps": 30,
+ "frames": 60,
+ "tracks": [
+  {
+   "op": "rotate",
+   "axis": "yaw",
+   "angle": 15,
+   "curve": "ease_in_out",
+   "at": [
+    0,
+    10
+   ],
+   "return": true,
+   "return_at": [
+    10,
+    18
+   ]
+  },
+  {
+   "op": "rotate",
+   "axis": "yaw",
+   "angle": -15,
+   "curve": "ease_in_out",
+   "at": [
+    18,
+    28
+   ],
+   "return": true,
+   "return_at": [
+    28,
+    34
+   ]
+  },
+  {
+   "op": "body_bob",
+   "height": 0.01,
+   "freq_hz": 6,
+   "at": [
+    0,
+    34
+   ]
+  },
+  {
+   "op": "gait",
+   "direction": "forward",
+   "cycles": 3,
+   "stride": 0.3,
+   "duty": 0.5,
+   "at": [
+    34,
+    60
+   ]
+  }
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "crab_threat_sidestep",
+ "description": "螃蟹舉起兩隻螯示威，然後橫著往右走兩步",
+ "fps": 30,
+ "frames": 60,
+ "tracks": [
+  {
+   "op": "reach",
+   "target": "legs_front",
+   "offset": [
+    0.15,
+    -0.15,
+    0.45
+   ],
+   "follow": 1,
+   "curve": "back_out",
+   "at": [
+    0,
+    10
+   ],
+   "return": true,
+   "return_at": [
+    50,
+    60
+   ],
+   "units": "leg"
+  },
+  {
+   "op": "rotate",
+   "axis": "pitch",
+   "angle": -8,
+   "curve": "ease_out",
+   "at": [
+    0,
+    10
+   ],
+   "return": true,
+   "return_at": [
+    50,
+    60
+   ]
+  },
+  {
+   "op": "gait",
+   "direction": "right",
+   "cycles": 2,
+   "stride": 0.2,
+   "at": [
+    12,
+    48
+   ]
+  }
+ ]
+}

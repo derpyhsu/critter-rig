@@ -1,0 +1,99 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "spider_drum",
+ "description": "釣魚蛛用兩隻前腳輪流敲水面，像在打鼓",
+ "fps": 30,
+ "frames": 32,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "reach",
+   "target": "leg_L1",
+   "offset": [
+    0,
+    -0.1,
+    0.35
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    0,
+    4
+   ],
+   "return": true,
+   "return_at": [
+    4,
+    8
+   ],
+   "units": "leg"
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0,
+    -0.1,
+    0.35
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    8,
+    12
+   ],
+   "return": true,
+   "return_at": [
+    12,
+    16
+   ],
+   "units": "leg"
+  },
+  {
+   "op": "reach",
+   "target": "leg_L1",
+   "offset": [
+    0,
+    -0.1,
+    0.35
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    16,
+    20
+   ],
+   "return": true,
+   "return_at": [
+    20,
+    24
+   ],
+   "units": "leg"
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0,
+    -0.1,
+    0.35
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    24,
+    28
+   ],
+   "return": true,
+   "return_at": [
+    28,
+    32
+   ],
+   "units": "leg"
+  },
+  {
+   "op": "body_bob",
+   "height": 0.01,
+   "cycles": 4
+  }
+ ]
+}

@@ -539,6 +539,16 @@
                 "maximum": 0.2,
                 "description": "Many-legged bodies only (a centipede, over 6 pairs): how far (BL) the body swings to each side in the snake-like S that runs from head to tail as it walks; 0 for none.",
                 "default": 0.03
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames: walk only inside this window, standing still before and after (\"jump back, then run\"). The steps ease in and out over half a cycle at each end. Default: the whole clip. Loop clips walk the whole clip."
               }
             }
           },
@@ -875,6 +885,14 @@
                 "minItems": 3,
                 "maxItems": 3,
                 "description": "Where the foot goes, [x, y, z] BL from its rest foothold, creature space (head -Y, up +Z, left +X). x is mirrored for right legs, so [0.1, 0, 0] moves every foot outward."
+              },
+              "units": {
+                "enum": [
+                  "bl",
+                  "leg"
+                ],
+                "description": "bl: offset in body lengths. leg: offset in that leg's own length, so the same clip lifts a spider's long legs and a beetle's short ones the same visible amount ([0, 0, 0.5] raises each foot by half its leg).",
+                "default": "bl"
               },
               "follow": {
                 "type": "number",

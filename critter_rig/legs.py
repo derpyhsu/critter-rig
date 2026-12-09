@@ -55,6 +55,13 @@ def _sway_footholds(ev, rig, solved):
                if not b.startswith("leg_")):
         return out
     n = len(solved)
+    gaits = [t for t in ev.clip.get("tracks", []) if t["op"] == "gait"]
+    walks = set()
+    for t in gaits:
+        a, b = t.get("at") or (0, n)
+        walks.update(range(a, b + 1))
+    if not walks:
+        return out
     # How far each body bone has turned (yaw, beyond the root's own turn),
     # and where along the midline it sits: a foothold turns with the body by
     # the turn at its own spot, blended between bones, so the feet of
@@ -128,7 +135,10 @@ def _sway_footholds(ev, rig, solved):
             foot = M.add(stand, M.scale(feet[fr], rig.body_length))
             off = M.mat3_vec(r0, M.sub(foot, mid))
             turned = M.mat3_vec(M.rot_z(turn), off)
-            disp.append(M.add(M.sub(carried, by_root_mid), M.sub(turned, off)))
+            dd = M.add(M.sub(carried, by_root_mid), M.sub(turned, off))
+            # only while it walks, and along the ground: a foot standing still
+            # (before a walk starts) or a bend that lifts the head keeps its spot
+            disp.append((dd[0], dd[1], 0.0) if fr in walks else (0.0, 0.0, 0.0))
         # The footholds ride the body's own sway, step by step: a foot down
         # stays put along the body but moves sideways with the bend under it
         # (a centipede's legs are too short to hold a fixed spot while the
@@ -450,9 +460,14 @@ def fit_body(ev, rig, body=None):
     its body, too short to keep their footing under a lunge or a bob sized
     for a spider. Like the gait's fitted stride, the clip asks and the legs
     decide. Clips that walk (their stride is fitted already) or jump are left
-    alone. Plants and settles the legs; returns (scale used, settled lift)."""
-    ops = {t["op"] for t in ev.clip.get("tracks", [])}
-    if "gait" in ops or ev.clip.get("airborne"):
+    alone; a clip that walks only in part ('at') is fitted outside the walk. Plants and settles the legs; returns (scale used, settled lift)."""
+    tracks = ev.clip.get("tracks", [])
+    gaits = [t for t in tracks if t["op"] == "gait"]
+    frames_n = ev.clip.get("frames", len(ev.frames))
+    whole = any(not t.get("at") or list(t["at"]) == [0, frames_n] for t in gaits)
+    # A walk in part of the clip (gait 'at'): only the frames outside it are fitted.
+    walking_frames = {f for t in gaits if t.get("at") for f in range(t["at"][0], t["at"][1] + 1)}
+    if whole or ev.clip.get("airborne"):
         plant(ev, rig)
         ev.body_fit = 1.0
         return 1.0, settle(ev, rig, body)
@@ -460,13 +475,13 @@ def fit_body(ev, rig, body=None):
     orig = [{b: (list(d.rot), list(d.loc), list(d.scale)) for b, d in fr.items()} for fr in ev.frames]
     used = BODY_FIT_STEPS[-1]
     for s in BODY_FIT_STEPS:
-        for fr, o in zip(ev.frames, orig):
+        for f, (fr, o) in enumerate(zip(ev.frames, orig)):
             for b in list(fr):
                 if b not in o:
                     del fr[b]           # written by the last plant
             for b, (rot, loc, sc) in o.items():
                 d = Delta()
-                k = 1.0 if b in legs else s
+                k = 1.0 if b in legs or f in walking_frames else s
                 d.rot = [k * v for v in rot]
                 d.loc = [k * v for v in loc]
                 d.scale = [1.0 + k * (v - 1.0) for v in sc]
@@ -666,6 +681,9 @@ def travel(ev):
     direction = tracks[0].get("direction", "forward")
     out = {"direction": direction, "bl_per_s": round(speed, 4), "deg_per_s": round(turn, 3),
            "root_policy": ev.clip["root_policy"]}
+    if tracks[0].get("at"):
+        # walks only in part of the clip: move the object only then
+        out["frames"] = list(tracks[0]["at"])
     asked = tracks[0].get("stride", 0.25)
     used = gait.fitted_stride(ev.skeleton, gait.walking(ev.skeleton), direction, asked)
     if used < asked - 1e-9:

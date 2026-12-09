@@ -203,8 +203,8 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 
 | op | 作用 | 主要參數 |
 |---|---|---|
-| `gait` | 步態：替每條腿算出每一格的落點與抬腳軌跡，再用 IK 解成關節角度 | `pattern`（`alternating_tetrapod` 預設、`metachronal` 由後往前一條一條、`custom` 自訂每條腿相位）、`cycles`、`stride`（步幅，BL）、`lift`（抬腳高度，BL）、`duty`（支撐比）、`direction`（`forward`／`back`／`left`／`right`／`turn_left`／`turn_right`）、`turn_deg`（轉向時每個週期轉幾度） |
-| `reach` | 讓指定的腿把腳尖移到一個偏移位置（舉腿、示威、揮手、攻擊、挪一隻腳） | `target`（腿）、`offset`（`[x, y, z]`，BL，生物空間；x 對右腳自動鏡像，正值＝往外）、`follow`（1 ＝腳跟著身體走，0 ＝留在世界中的位置）、`curve`、`return`、`return_at` |
+| `gait` | 步態：替每條腿算出每一格的落點與抬腳軌跡，再用 IK 解成關節角度 | `pattern`（`alternating_tetrapod` 預設、`metachronal` 由後往前一條一條、`custom` 自訂每條腿相位）、`cycles`、`stride`（步幅，BL）、`lift`（抬腳高度，BL）、`duty`（支撐比）、`direction`（`forward`／`back`／`left`／`right`／`turn_left`／`turn_right`）、`turn_deg`（轉向時每個週期轉幾度）、`at`（只在這段影格裡走，見下） |
+| `reach` | 讓指定的腿把腳尖移到一個偏移位置（舉腿、示威、揮手、攻擊、挪一隻腳） | `target`（腿）、`offset`（`[x, y, z]`，BL，生物空間；x 對右腳自動鏡像，正值＝往外）、`units`（`bl` 預設；`leg` ＝以那條腿自己的長度為單位，同一份動作在長腳蜘蛛和短腳甲蟲上抬得一樣明顯）、`follow`（1 ＝腳跟著身體走，0 ＝留在世界中的位置）、`curve`、`return`、`return_at` |
 | `leg_curl` | 腿收起：腳尖拉近身體側邊、膝蓋抬高（蜘蛛死掉的姿勢、受驚縮腳、空降時收腳）。腳尖繞著腿根轉、只會越來越近，不會穿過「腿能折到的最短距離」；站著時收起的腳不會碰到地 | `target`、`amount`（0–1）、`curve`、`return` |
 | `body_bob` | 走路時身體的上下起伏與左右晃動，週期跟著 `gait` | `height`（BL）、`sway_deg`、`cycles` |
 | `look` | 轉頭、點頭：頭那一節繞著脖子轉，身體其他部分不動（頭骨轉、下一節轉回來、root 補位移）。只在身體依關節分成 3 節以上時有作用（§6.5），蜘蛛這種 2 節身體不動 | `axis`（`yaw` 左右、`pitch` 上下）、`angle`、`curve`、`at`、`return` |
@@ -215,6 +215,7 @@ v0.1 的距離式權重在腿上會出問題：細長的腿彼此很近，距離
 - 擺動期間，腳尖從上一個落點沿弧線移到下一個落點，最高點 ＝ `lift`。
 - `root_policy: in_place`（預設）：身體留在原點，支撐期的腳以等速往後滑，就像走在跑步機上；引擎負責移動物件。`stride` 是支撐期腳滑過的距離，所以身體每個週期前進 `stride ÷ duty`，移動速度 ＝ `stride ÷ duty × cycles ÷ 片長（秒）`；轉向時每個週期轉 `turn_deg`。兩者寫進報表的 `travel`（`bl_per_s`、`deg_per_s`），讓引擎對齊，避免看起來在滑步。
 - `root_policy: free`：`root` 真的往前走（或轉向），支撐期的腳在世界中完全不動。迴圈接縫檢查不看 `root`（由引擎接續 root motion）。
+- `at`（非迴圈動作）：只在這段影格裡走，之前之後腳都站在原位（「先往後一縮，再逃走」）。頭尾各用半個週期把步伐從 0 漸漸放大、再收回 0，腳不會一開始就跳到半空中。`free` 的 root 走完停在終點；`in_place` 的報表 `travel` 多一個 `frames`，引擎只在這段時間移動物件。走路以外的影格，身體動作照常依腳搆得到的範圍縮放（`fit_body`）。迴圈動作的 `gait` 必須跑完整段。
 
 ### 7.3 「腳踩住」的組合規則
 

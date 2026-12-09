@@ -297,6 +297,58 @@ class GaitTest(unittest.TestCase):
         self.assertAlmostEqual(h, 1.0, places=9)
 
 
+class GaitWindowTest(unittest.TestCase):
+    """gait 'at': walk in part of a clip ("jump back, then run")."""
+
+    def setUp(self):
+        _, _, _, self.rig = _built("spider")
+
+    def test_feet_rest_outside_the_window_and_ease_in(self):
+        clip = _clip("w", [{"op": "gait", "cycles": 2, "at": [20, 60]}], 80, loop=False)
+        ev = evaluate(clip, self.rig.skeleton)
+        for chain in self.rig.legs:
+            for f in list(range(0, 21)) + list(range(60, 81)):
+                self.assertLess(M.norm(ev.feet[f].get(chain, (0.0, 0.0, 0.0))), 1e-9, (chain, f))
+            # no jump into mid-stride: the first frames move little
+            self.assertLess(M.norm(ev.feet[21][chain]), 0.02, chain)
+        moving = max(M.norm(ev.feet[40][c]) for c in self.rig.legs)
+        self.assertGreater(moving, 0.05)
+
+    def test_free_root_stops_where_the_walk_took_it(self):
+        clip = _clip("w", [{"op": "gait", "cycles": 2, "stride": 0.25, "duty": 0.5, "bob": 0,
+                            "at": [10, 50]}], 70, loop=False)
+        clip["root_policy"] = "free"
+        ev = evaluate(clip, self.rig.skeleton)
+        self.assertEqual(ev.delta(5, "root").loc, [0.0, 0.0, 0.0])
+        self.assertAlmostEqual(ev.delta(70, "root").loc[1], -2 * 0.25 / 0.5, places=9)
+
+    def test_flinch_then_run_passes_on_every_test_creature(self):
+        clip = _clip("flee", [
+            {"op": "translate", "dir": "back", "amount": 0.05, "curve": "ease_out", "at": [0, 5],
+             "return": True, "return_at": [10, 18]},
+            {"op": "gait", "cycles": 2, "duty": 0.5, "at": [18, 60]}], 60, loop=False)
+        for kind in LEGGED_KINDS:
+            r, by = _run(kind, [clip])
+            self.assertTrue(r["ok"], (kind, _bad(r, by)))
+            self.assertEqual(by["flee"]["travel"]["frames"], [18, 60])
+
+    def test_loop_clips_walk_the_whole_clip(self):
+        from critter_rig.core import clip as clipmod
+        errs = clipmod.validate(_clip("w", [{"op": "gait", "cycles": 1, "at": [8, 32]}]))
+        self.assertTrue(any("whole clip" in e for e in errs), errs)
+
+
+class ReachUnitsTest(unittest.TestCase):
+    def test_leg_units_scale_by_each_legs_length(self):
+        _, _, _, rig = _built("spider_long")
+        sk = rig.skeleton
+        clip = _clip("r", [{"op": "reach", "target": "legs", "offset": [0, 0, 0.5], "units": "leg",
+                            "at": [0, 5]}], 20, loop=False)
+        ev = evaluate(clip, sk)
+        for chain in sk.leg_chains("legs"):
+            self.assertAlmostEqual(ev.limbs[5][chain][2], 0.5 * sk.reach[chain][1], places=9)
+
+
 def gait_patterns():
     return gaitmod.PATTERNS
 

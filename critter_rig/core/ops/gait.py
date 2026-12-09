@@ -18,7 +18,8 @@ import math
 
 from .. import mathutil as M
 from .. import params as P
-from .base import Delta, register_op
+from .. import curves
+from .base import Delta, register_op, window
 
 PATTERNS = ("auto", "alternating_tetrapod", "metachronal")
 WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many pairs
@@ -55,6 +56,10 @@ PARAMS = [
     P.Param("sway", "number", default=0.03, minimum=0, maximum=0.2,
             doc="Many-legged bodies only (a centipede, over 6 pairs): how far (BL) the body swings "
                 "to each side in the snake-like S that runs from head to tail as it walks; 0 for none."),
+    P.Param("at", "frame_range",
+            doc="[start, end] frames: walk only inside this window, standing still before and after "
+                "(\"jump back, then run\"). The steps ease in and out over half a cycle at each end. "
+                "Default: the whole clip. Loop clips walk the whole clip."),
 ]
 
 
@@ -241,7 +246,8 @@ def travel_speed(p, fps, frames, skeleton=None):
     """How fast the body moves for this gait track: (BL per second, degrees
     per second). For in_place clips the engine should move or turn the object
     at this speed so planted feet do not appear to slide."""
-    seconds = frames / fps
+    at = p.get("at") or [0, frames]
+    seconds = (at[1] - at[0]) / fps      # while it walks (the 'at' window)
     per_cycle = p["cycles"] / seconds
     d = p.get("direction", "forward")
     if d in _MOVE:
@@ -266,9 +272,21 @@ def evaluate(ctx, p, frame):
         return {}
     every = walking(ctx.skeleton)
     n_pairs = max(int(c[5:]) for c in every)
-    t = frame / ctx.frames
+    t0, t1 = window(p, ctx)
     free = ctx.root_policy == "free"
     d = p["direction"]
+    # Inside 'at' the legs walk; before it they stand at rest, after it a free
+    # root stays where the walk took it.
+    t = min(1.0, max(0.0, (frame - t0) / (t1 - t0)))
+    g = 1.0
+    if p.get("at") and list(p["at"]) != [0, ctx.frames]:
+        if frame < t0 or frame > t1:
+            g = 0.0
+        else:
+            # ease the steps in and out over half a cycle so the feet start
+            # and end at rest instead of jumping into mid-stride
+            h = min(0.5, 0.5 / p["cycles"])
+            g = curves.smoothstep(0.0, h, t) * (1.0 - curves.smoothstep(1.0 - h, 1.0, t))
     progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
     stride = fitted_stride(ctx.skeleton, every, d, p["stride"])
     turn = fitted_turn(ctx.skeleton, every, p["turn_deg"], p["duty"]) if d not in _MOVE else p["turn_deg"]
@@ -281,10 +299,10 @@ def evaluate(ctx, p, frame):
         lift = p["lift"]
         if chain in ctx.skeleton.reach:
             lift = min(lift, LIFT_SHARE * ctx.skeleton.reach[chain][1])
-        up = (0.0, 0.0, lift * h)
+        up = (0.0, 0.0, lift * h * g)
         if d in _MOVE:
             shift = step_center(ctx.skeleton, chain, _MOVE[d], stride)
-            slide = along * stride + shift
+            slide = (along * stride + shift) * g
             if free:
                 slide += progress * stride / p["duty"]
             move = M.scale(_MOVE[d], slide)
@@ -293,7 +311,7 @@ def evaluate(ctx, p, frame):
             if foot is None:
                 continue
             sign = 1.0 if d == "turn_left" else -1.0
-            a = sign * math.radians(turn) * p["duty"] * along
+            a = sign * math.radians(turn) * p["duty"] * along * g
             if free:
                 a += sign * math.radians(turn) * progress
             moved = M.mat3_vec(M.rot_z(a), (foot[0], foot[1], 0.0))
@@ -312,7 +330,7 @@ def evaluate(ctx, p, frame):
     if many and d in _MOVE:
         for name, a in slither(ctx.skeleton, p["sway"], SLITHER_WAVES, p["cycles"] * t).items():
             bd = out.get(name) or Delta()
-            bd.rot[2] += a
+            bd.rot[2] += a * g
             out[name] = bd
     if p["bob"] > 0 and not many:
         # (A many-legged wave always has most feet down: the body glides.
@@ -322,6 +340,6 @@ def evaluate(ctx, p, frame):
         pat = resolve_pattern(p["pattern"], n_pairs)
         k = 2 if pat == "alternating_tetrapod" else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs
         r = root or Delta()
-        r.loc[2] = -p["bob"] * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
+        r.loc[2] = -p["bob"] * g * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
         out["root"] = r
     return out

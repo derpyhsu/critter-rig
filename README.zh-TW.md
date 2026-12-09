@@ -105,6 +105,8 @@ python -m critter_rig preview --kind fish --clips presets/clips my_clips/
 | `situps` | 翻肚做五下仰臥起坐，最後一下很吃力 |
 | `breakdance_headspin` | 倒立用頭轉三圈，最後擺定格姿勢 |
 
+8 句需求、8 隻掃描模型的實測紀錄（哪裡壞、怎麼修）：[`docs/prompt-trials.md`](docs/prompt-trials.md)。
+
 ## 效能
 
 | 設定 | 骨頭上限 | 每頂點骨頭數 | 關鍵影格容差 | 適用 |

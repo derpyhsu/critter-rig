@@ -1,0 +1,69 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "centipede_flinch_flee",
+ "description": "蜈蚣受驚往後縮，接著快速往後退逃走",
+ "fps": 30,
+ "frames": 60,
+ "tracks": [
+  {
+   "op": "translate",
+   "dir": "back",
+   "amount": 0.06,
+   "curve": "ease_out",
+   "at": [
+    0,
+    5
+   ],
+   "return": true,
+   "return_at": [
+    10,
+    18
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -10,
+   "span": [
+    0,
+    0.3
+   ],
+   "curve": "ease_out",
+   "at": [
+    0,
+    5
+   ],
+   "return": true,
+   "return_at": [
+    10,
+    18
+   ]
+  },
+  {
+   "op": "shake",
+   "target": "root",
+   "amp": 2,
+   "axes": [
+    "yaw"
+   ],
+   "freq_hz": 12,
+   "decay": "exp",
+   "at": [
+    2,
+    14
+   ]
+  },
+  {
+   "op": "gait",
+   "direction": "back",
+   "cycles": 2,
+   "stride": 0.25,
+   "duty": 0.5,
+   "at": [
+    18,
+    60
+   ]
+  }
+ ]
+}

@@ -106,6 +106,8 @@ Every parameter is in [`schema/motion.schema.json`](schema/motion.schema.json) (
 | `situps` | Lies belly-up and does five sit-ups, the last one a struggle |
 | `breakdance_headspin` | Headstand, three turns of headspin, freeze |
 
+A test run of eight requests on eight scans, what broke and what was fixed: [`docs/prompt-trials.md`](docs/prompt-trials.md) (繁體中文).
+
 ## Performance
 
 | Profile | Bones | Bones per vertex | Key tolerance | For |

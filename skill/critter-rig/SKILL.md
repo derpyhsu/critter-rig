@@ -1,6 +1,6 @@
 ---
 name: critter-rig
-description: Rig and animate a non-humanoid creature (fish, eel, snake, worm, spider, insect, crab) from a model, and turn a plain-language motion request into a clip JSON. Use when the user gives a creature model, asks for a new animation ("被打到往後縮", "游快一點"), or asks to change an existing clip (slower, bigger, fewer bones).
+description: Rig and animate a non-humanoid creature (fish, eel, snake, worm, spider, insect, crab, centipede) from a model, and turn a plain-language motion request into a clip JSON. Use when the user gives a creature model, asks for a new animation ("被打到往後縮", "游快一點"), or asks to change an existing clip (slower, bigger, fewer bones).
 ---
 
 # critter-rig
@@ -68,8 +68,10 @@ A wave that starts mid-clip needs `envelope.in` (≥ 3 frames) or it pops.
 
 Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit, death, spawn, attack):
 
-- Leg targets: `legs`, `legs_L`/`legs_R`, `legs_front`/`legs_back` (first/last pair), `legs_fore`/`legs_hind` (front/back half), `group_A`/`group_B`, or one leg `leg_L1`…`leg_R5`. Legs a creature lacks are skipped and listed.
+- Leg targets: `legs`, `legs_L`/`legs_R`, `legs_front`/`legs_back` (first/last pair), `legs_fore`/`legs_hind` (front/back half), `group_A`/`group_B`, or one leg `leg_L1`, `leg_R2`… (pairs counted from the head; held limbs such as claws come first). Legs a creature lacks are skipped and listed.
 - Any leg no op moves stays planted; the body can bob, turn, get hit and the knees take it up. IK is baked into plain bone keys.
+- 先做別的再走（往後一縮再逃走、張望一下再衝）→ give `gait` an `at` window (non-loop clips); the steps ease in and out and the report's `travel.frames` says when the object moves.
+- How far a leg moves: `reach` offsets are in BL by default, and a spider's leg is over 1 BL long while a centipede's is 0.05. For a raised leg that reads on any creature use `"units": "leg"`: `[0, 0, 0.3]` lifts each foot by 30% of its own leg (a visible lift is 0.25–0.5; a strike forward is about `[0, -0.5, 0.1]`). Check the side view before you settle for a small number: a clip can pass every check and barely move.
 - 走快一點 → more `cycles` or a shorter clip; 步伐大一點 → `stride` (too long fails `leg_reach`); 跑 → `duty` 0.5. `pitch` angle < 0 = nose up.
 - `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
 - Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`, `body_ground`, `airborne`, `knee_angle`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
@@ -96,7 +98,7 @@ Bones are one cost, not the only one. In order of usual impact on mobile: number
 
 ## Limits
 
-- One spine, or a short body with paired legs (2–5 pairs). No four-legged vertebrates, wings or jaws yet.
+- One spine, or a body with paired legs, from 2–5 pairs up to a centipede's twenty-odd. No four-legged vertebrates, wings or jaws yet.
 - Flat ground only; slopes need engine-side IK on top of the baked clip.
 - Preview weights are distance-based; final weights come from Blender bone heat.
 - Small fins (e.g. a thin ventral fin) can be missed; add them by hand.
