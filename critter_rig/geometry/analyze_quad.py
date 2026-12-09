@@ -40,6 +40,9 @@ KNEE_BEND = 0.08    # a knee stands off the root-tip line at least this share of
 ROOT_SIDE = 0.85    # a leg root keeps at least this share of the leg's sideways offset
 N_SAMPLES = 40000
 EXTRA_SIDE = 0.1      # a far end this far off the midline (share of the size)...
+STUB_SHARE = 0.3      # head/tail: a far end this much shorter than the other is a stub...
+STUB_REACH = 2.0      # ...and not the head if the other sticks out this much further past the feet
+STUB_UP = 0.4         # ...held at least this share of the height off the ground
 EXTRA_LONG = 0.6      # ...and this long (share of a leg) is a limb, not an ear      # mk_head, mk_spine_1..7, mk_tail
 
 
@@ -230,6 +233,21 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
             head = a
         else:
             head, tail = (a, b) if thick(a) >= thick(b) else (b, a)
+            # A broad rump can end in a short stub (the top of a cow's hips)
+            # that comes out thicker than a long neck and head. The stub is
+            # not the head when the other end is a long branch held up off
+            # the ground that sticks out much further past the feet (a
+            # lizard's long tail lies on the ground).
+            fy = sorted(nodes[e[0]]["pos"][1] for e in feet)
+            fz = min(nodes[e[0]]["pos"][2] for e in feet)
+
+            def past_feet(e):
+                y = nodes[e[0]]["pos"][1]
+                return max(fy[0] - y, y - fy[-1], 0.0)
+            if (persist(head) <= STUB_SHARE * persist(tail)
+                    and past_feet(tail) >= STUB_REACH * past_feet(head)
+                    and nodes[tail[0]]["pos"][2] - fz >= STUB_UP * height):
+                head, tail = tail, head
     else:
         return None
     flip = nodes[head[0]]["pos"][1] > nodes[root]["pos"][1]
