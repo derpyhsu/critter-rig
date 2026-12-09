@@ -23,12 +23,13 @@
   {
    "op": "leg_curl",
    "amount": 1,
-   "spread": 0,
+   "spread": 0.3,
    "curve": "ease_in",
    "at": [
     4,
     14
-   ]
+   ],
+   "fold": "under"
   },
   {
    "op": "roll",

@@ -721,6 +721,14 @@
                 "description": "How far out to the side the tucked feet point. 0: along the body, hugging its sides (lets the body roll onto that side).",
                 "default": 0.35
               },
+              "fold": {
+                "enum": [
+                  "out",
+                  "under"
+                ],
+                "description": "out: front feet tuck forward, back feet backward (insects, spiders). under: all feet fold in under the belly, front feet back and hind feet forward (a four-legged animal lying down).",
+                "default": "out"
+              },
               "curve": {
                 "enum": [
                   "linear",

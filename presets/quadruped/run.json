@@ -10,10 +10,10 @@
    "op": "gait",
    "pattern": "gallop",
    "cycles": 1,
-   "stride": 0.2,
-   "lift": 0.08,
+   "stride": 0.35,
+   "lift": 0.12,
    "duty": 0.5,
-   "bob": 0.02
+   "bob": 0.03
   },
   {
    "op": "wave",

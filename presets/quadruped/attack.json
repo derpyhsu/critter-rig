@@ -8,7 +8,7 @@
   {
    "op": "translate",
    "dir": "down",
-   "amount": 0.04,
+   "amount": 0.08,
    "curve": "ease_out",
    "at": [
     0,
@@ -23,7 +23,7 @@
   {
    "op": "curl",
    "axis": "pitch",
-   "angle": 20,
+   "angle": 30,
    "span": [
     0,
     0.3
@@ -43,7 +43,7 @@
   {
    "op": "translate",
    "dir": "back",
-   "amount": 0.03,
+   "amount": 0.06,
    "curve": "ease_out",
    "at": [
     0,
@@ -58,7 +58,7 @@
   {
    "op": "translate",
    "dir": "forward",
-   "amount": 0.06,
+   "amount": 0.15,
    "curve": "ease_in",
    "at": [
     8,
@@ -73,7 +73,7 @@
   {
    "op": "look",
    "axis": "pitch",
-   "angle": -15,
+   "angle": -25,
    "curve": "ease_out",
    "at": [
     8,
