@@ -58,6 +58,7 @@ REACH_SHAPE = {"1": ((0.25, 0.2, 0.05), (1.0, 0.7, 0.4)),
                "2": ((1.0, 0.3, 0.45), (0.35, 0.8, 0.0))}
 REACH_WIDTH = 0.28   # half-width (swing share) of each stretch
 REACH_OUT = 0.15     # a hind foot swinging forward passes this share of its leg's length out to the side
+SWING_RISE = 0.25   # a swinging arm rises this much of how far it swings
 GALLOP_WIDE = 0.2   # galloping, the hind feet land this share of the stride wider, outside the fore feet
 LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
@@ -99,6 +100,10 @@ PARAMS = [
                 "trails far back after it pushes off and swings forward under the belly, a front leg "
                 "folds back under the chest and then reaches far forward before it lands. 0: the foot "
                 "swings straight from where it lifts to where it lands."),
+    P.Param("swing", "number", default=0, minimum=0, maximum=1,
+            doc="Limbs held off the ground (a person's arms) swing forward and back as the "
+                "body walks, each with the leg on the other side, this share of their length "
+                "each way. 0: they ride with the body."),
     P.Param("paw", "number", default=0, minimum=0, maximum=150,
             doc="How far (degrees) a front foot's last bone (paw, hoof) flips back while the foot "
                 "is in the air, hind feet half of it: the wrist and fetlock folding of a running "
@@ -816,6 +821,19 @@ def evaluate(ctx, p, frame):
             sw = (x % 1.0 - p["duty"]) / (1.0 - p["duty"])
             share = 1.0 if chain[5:] == "1" else PAW_HIND
             out["toe:" + chain] = p["paw"] * share * g * math.sin(math.pi * min(1.0, sw / PAW_DOWN))
+    if p.get("swing") and d in ("forward", "back"):
+        # held limbs (arms) swing with the leg on the other side: forward
+        # when that foot comes down
+        fwd = 1.0 if d == "forward" else -1.0
+        for chain in sorted(raised):
+            if chain not in ctx.skeleton.reach:
+                continue
+            other = [c for c in every if c[4] != chain[4]]
+            if not other:
+                continue
+            x = p["cycles"] * t + phase_of(other[0], p["pattern"], n_pairs)
+            k = math.cos(2.0 * math.pi * (x % 1.0)) * p["swing"] * ctx.skeleton.reach[chain][1] * g
+            out["limb:" + chain] = (0.0, -fwd * k, SWING_RISE * abs(k), 1.0)
     root = None
     if drop > 0.0:
         root = Delta()

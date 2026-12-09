@@ -19,8 +19,9 @@ from .generic import _OneFrame
 
 
 def anchor_index(rig):
-    """The body bone the front legs hang from."""
-    for c in ("leg_L1", "leg_R1"):
+    """The body bone the front legs hang from (a humanoid's: the pelvis,
+    which the legs hang from; its arms are held up)."""
+    for c in (("leg_L2", "leg_R2") if getattr(rig, "humanoid", False) else ("leg_L1", "leg_R1")):
         idx = [i for i, j in enumerate(rig.joints) if j.chain == c]
         if idx:
             return rig.joints[idx[0]].parent
@@ -62,3 +63,20 @@ def anchor_body(ev, rig):
         root.loc = list(M.scale(t_new, 1.0 / bl))
         worst = max(worst, max(abs(x - y) for x, y in zip(root.rot, saved[0])))
     return worst
+
+
+SOFT_KNEES = 0.03   # a person's body stands this share of the leg's length lower than the model
+
+
+def soften_knees(ev, rig):
+    """Lower the root of every frame by SOFT_KNEES of the legs' length (a
+    humanoid modelled with straight legs has no room to move otherwise)."""
+    walk = [c for c, v in rig.legs.items() if not v.get("raised")]
+    if not walk:
+        return
+    reach = rig.skeleton.reach
+    drop = SOFT_KNEES * sum(reach[c][1] for c in walk if c in reach) / max(1, len(walk))
+    for fr in ev.frames:
+        d = fr.get("root") or Delta()
+        d.loc[2] -= drop
+        fr["root"] = d

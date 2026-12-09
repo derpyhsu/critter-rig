@@ -640,6 +640,13 @@
                 "description": "How far (share of the leg's length) a foot in the air stretches out past where it lifts and lands, rising as it goes so the leg lies out straight: a galloping hind leg trails far back after it pushes off and swings forward under the belly, a front leg folds back under the chest and then reaches far forward before it lands. 0: the foot swings straight from where it lifts to where it lands.",
                 "default": 0
               },
+              "swing": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Limbs held off the ground (a person's arms) swing forward and back as the body walks, each with the leg on the other side, this share of their length each way. 0: they ride with the body.",
+                "default": 0
+              },
               "paw": {
                 "type": "number",
                 "minimum": 0,

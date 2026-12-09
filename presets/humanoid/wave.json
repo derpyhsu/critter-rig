@@ -1,0 +1,88 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "wave",
+ "description": "Waves hello with the right hand, the hand up by the head going side to side.",
+ "fps": 30,
+ "frames": 60,
+ "tracks": [
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.12,
+    -0.15,
+    1.5
+   ],
+   "units": "leg",
+   "curve": "back_out",
+   "at": [
+    0,
+    12
+   ],
+   "return": true,
+   "return_at": [
+    48,
+    60
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.18,
+    0,
+    0
+   ],
+   "units": "leg",
+   "at": [
+    14,
+    22
+   ],
+   "return": true
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.18,
+    0,
+    0
+   ],
+   "units": "leg",
+   "at": [
+    24,
+    32
+   ],
+   "return": true
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.18,
+    0,
+    0
+   ],
+   "units": "leg",
+   "at": [
+    34,
+    42
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "pitch",
+   "angle": -8,
+   "at": [
+    6,
+    18
+   ],
+   "return": true,
+   "return_at": [
+    44,
+    56
+   ]
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "walk",
+ "description": "Walks forward in place, about one step a second per foot, arms swinging with the opposite leg.",
+ "fps": 30,
+ "frames": 36,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "gait",
+   "cycles": 1,
+   "stride": 0.28,
+   "lift": 0.06,
+   "duty": 0.62,
+   "bob": 0.012,
+   "crouch": 0.05,
+   "swing": 0.25,
+   "follow": 0.2
+  }
+ ]
+}

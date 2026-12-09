@@ -17,7 +17,7 @@ from .core import clip as clipmod
 from .core import keys as keymod
 from .core import mathutil as M
 from .core.evaluate import evaluate
-from .geometry import analyze as analyzemod
+from .geometry import analyze_humanoid, analyze as analyzemod
 from .geometry import analyze_generic
 from .geometry import analyze_legs
 from .geometry import analyze_quad
@@ -33,6 +33,7 @@ DEFAULT_CLIPS = os.path.join(ROOT, "presets", "clips")
 DEFAULT_LEGGED_CLIPS = os.path.join(ROOT, "presets", "legged")
 DEFAULT_GENERIC_CLIPS = os.path.join(ROOT, "presets", "generic")
 DEFAULT_QUADRUPED_CLIPS = os.path.join(ROOT, "presets", "quadruped")
+DEFAULT_HUMANOID_CLIPS = os.path.join(ROOT, "presets", "humanoid")
 
 
 def load_thresholds(path=None, profile=None, max_bones=None, max_influences=None):
@@ -82,7 +83,7 @@ def _markers_from(source):
     return out
 
 
-BODIES = ("auto", "fish", "legged", "quadruped", "generic")
+BODIES = ("auto", "fish", "legged", "quadruped", "humanoid", "generic")
 
 
 def analyze_model(mesh, body="auto"):
@@ -102,6 +103,16 @@ def analyze_model(mesh, body="auto"):
             return an
         if body == "quadruped":
             raise ValueError("no four-legged animal found (needs 4 feet on the ground and a head)")
+    if body in ("auto", "humanoid"):
+        # Two feet, arms out to the sides, a head on top: a T-pose
+        # (spec-humanoid). Before the legged analysis, which would take
+        # the arms, fingers and toes for an insect's legs.
+        an = analyze_humanoid.analyze(mesh, up=(0.0, 0.0, 1.0))
+        if an is not None:
+            return an
+        if body == "humanoid":
+            raise ValueError("no humanoid found (needs two feet on the ground, arms out to the sides "
+                             "and a head on top: a T- or A-pose)")
     if body in ("auto", "legged"):
         an = analyze_legs.analyze(mesh, up=(0.0, 0.0, 1.0))
         if an is not None:
@@ -185,7 +196,8 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
     body = legs.body_samples(mesh, weights, rig) if rig.legs else None
     # four-legged bodies are held still under the head after evaluation
     # (quadruped.anchor_body): ops need not move the root to keep it there
-    rig.skeleton.anchored = bool(rig.quadruped)
+    rig.skeleton.anchored = bool(rig.quadruped or rig.humanoid)
+    rig.skeleton.upright = bool(rig.humanoid)
     ground = min(p[2] for p in mesh.positions)
     if body:
         # how high the body (legs left out) sits off the floor, for gaits
@@ -195,8 +207,13 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
     for c in clips:
         ev = evaluate(c, rig.skeleton)
         settled = 0.0
-        if rig.quadruped:
+        if rig.quadruped or rig.humanoid:
             quadruped.anchor_body(ev, rig)
+        if rig.humanoid:
+            # people stand with soft knees: the body sits a little lower
+            # than in the straight-legged model, so it can breathe and sway
+            # (after the anchor: what the clip asked of the root is unchanged)
+            quadruped.soften_knees(ev, rig)
         if rig.legs:
             _, settled = legs.fit_body(ev, rig, body)
         if rig.generic:
@@ -300,7 +317,9 @@ def run(out_path, model=None, kind=None, creature=None, clip_paths=None, th=None
     legged = bool(rigmod.legs_in({k: v["pos"] for k, v in markers.items()}))
     generic = "mk_generic" in markers
     quadruped = "mk_quadruped" in markers
+    humanoid = "mk_humanoid" in markers
     default = (DEFAULT_GENERIC_CLIPS if generic else DEFAULT_QUADRUPED_CLIPS if quadruped
+               else DEFAULT_HUMANOID_CLIPS if humanoid
                else DEFAULT_LEGGED_CLIPS if legged else DEFAULT_CLIPS)
     clips = load_clips(clip_paths or [default])
     low = low_confidence(markers, th)

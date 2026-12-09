@@ -59,6 +59,7 @@ class Rig:
         self.limbs = limbs or {}
         self.generic = False
         self.quadruped = False
+        self.humanoid = False
 
     def index(self, name):
         for i, j in enumerate(self.joints):
@@ -197,6 +198,9 @@ FLAT_SLOPE = 0.2    # ... and a last bone this level (rise / length): a flat foo
 SEGMENT_MIN = 0.09  # body segments at least this share of the body line
 FOLD_MARGIN_DEG = 5   # steps keep a knee this much more open than the knee check's limit
 RAISED_SHARE = 0.4  # a leg whose tip is higher than this share of its length is held up, not walked on
+
+
+ARM_HANG = (0.14, 0.08, 0.93)   # humanoid arms at rest: tip out, forward, down from the shoulder (arm lengths)
 
 
 def _stance(leg):
@@ -465,6 +469,11 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             if M.dist(root, tip) < 1e-6 or M.dist(root, knee) < 1e-6 or M.dist(knee, tip) < 1e-6:
                 raise RigError(f"{chain}: root, knee and tip markers must be apart")
             side = ik.knee_side(root, knee, tip) or up
+            if "mk_humanoid" in markers and f"mk_{chain}_ankle" in markers:
+                # a person's foot reaches well forward of the ankle: the knee
+                # bends forward of the hip-ankle line, though behind the
+                # line to the toes
+                side = ik.knee_side(root, knee, markers[f"mk_{chain}_ankle"]) or side
             pts = _leg_points(root, knee, tip, leg_bones,
                               markers.get(f"mk_{chain}_hip"), markers.get(f"mk_{chain}_ankle"))
             seg = [M.dist(a, b) for a, b in zip(pts, pts[1:])]
@@ -567,8 +576,23 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
             notes.append("feet lie flat on the ground, placed at the ankle: " + ", ".join(sorted(flat)))
     stance_notes = []
     paired = "mk_quadruped" in markers
+    humanoid = "mk_humanoid" in markers
+    if humanoid:
+        # A person's foot is flat on the ground from the ankle to the toes,
+        # and stands where it is modelled: legs straight under the hips are
+        # how people stand (the walk bends the knees).
+        for c, v in leg_info.items():
+            if not v.get("raised") and v.get("ankle") is not None:
+                v["flat"] = True
     for c, v in sorted(leg_info.items()):
-        if v.get("raised"):
+        if humanoid and v.get("raised"):
+            # A person's arms hang at the sides at rest, a little out and
+            # forward, the elbow a little bent: animations start from there,
+            # not from the T-pose the model is bound in.
+            L = M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])
+            sg = 1.0 if v["root"][0] >= 0 else -1.0
+            v["stance"] = M.add(v["root"], (sg * ARM_HANG[0] * L, -ARM_HANG[1] * L, -ARM_HANG[2] * L))
+        elif v.get("raised") or humanoid:
             v["stance"] = v["tip"]
         elif v.get("flat"):
             # the leg that has to bend ends at the ankle; the foot rides along
@@ -577,8 +601,10 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         else:
             v["stance"] = _stance(v)
         moved = M.dist(v["stance"], v["tip"]) / body_length
-        if moved > 1e-6:
+        if moved > 1e-6 and not (humanoid and v.get("raised")):
             stance_notes.append(f"{c} {moved:.3f}")
+    if humanoid and any(v.get("raised") for v in leg_info.values()):
+        notes.append("arms hang at the sides at rest (bound in the model's T-pose)")
     if stance_notes:
         notes.append("legs nearly straight in the model: feet stand closer in so the knees can bend "
                      "(BL): " + ", ".join(stance_notes))
@@ -654,6 +680,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     rig = Rig(joints, skeleton, body_length, line, notes, leg_info, limb_info)
     rig.generic = generic
     rig.quadruped = "mk_quadruped" in markers
+    rig.humanoid = "mk_humanoid" in markers
     if leg_info:
         tips_z = [v["tip"][2] for v in leg_info.values()]
         rig.ground_z = markers["mk_ground"][2] if "mk_ground" in markers else min(tips_z)

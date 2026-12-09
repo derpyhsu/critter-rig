@@ -126,7 +126,7 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             # from both feet meets on the spine, and the two legs would flip
             # between neighbouring vertices there).
             rx = leg_paths[chain][0][-1][0]      # the foot says which side
-            if abs(rx) > MIDLINE_FADE * bl:
+            if abs(rx) > MIDLINE_FADE * bl and _near_body(p, leg_paths[chain][0]):
                 wl *= smoothstep(0.0, MIDLINE_FADE * bl, p[0] if rx > 0 else -p[0])
             if wl > 0.0:
                 if wl > 0.5:
@@ -167,7 +167,7 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             out = {}
             for j, x in w.items():
                 c = leg_of.get(j)
-                if c is not None and abs(side_x[c]) > MIDLINE_FADE * bl:
+                if c is not None and abs(side_x[c]) > MIDLINE_FADE * bl and _near_body(p, leg_paths[c][0]):
                     x *= smoothstep(0.0, MIDLINE_FADE * bl, p[0] if side_x[c] > 0 else -p[0])
                 out[j] = x
             total = sum(out.values()) or 1.0
@@ -358,6 +358,14 @@ def _leg_path(rig, chain, idx):
 
 
 MIDLINE_FADE = 0.03  # side legs fade to nothing over this distance (BL) before the midline
+
+
+def _near_body(p, path):
+    """Is p in the upper half of the leg (root to foot heights)? The midline
+    fade is for the body the legs hang from; a person's feet, standing
+    close together, reach the midline far below it."""
+    top, low = path[0][2], path[-1][2]
+    return p[2] >= low + 0.5 * (top - low)
 SURFACE_REACH = 1.3   # the walk from a foot goes this far past the leg's root
 WALK_MAX_RATIO = 1.8  # foot-to-root walk longer than this x the bones: not a clean leg
 

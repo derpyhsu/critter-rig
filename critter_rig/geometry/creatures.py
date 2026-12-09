@@ -522,6 +522,30 @@ def lizard(name="lizard"):
     return Mesh(bld.positions, bld.triangles, name=name), out
 
 
+def person(name="person"):
+    """A person in a T-pose: 1.7 tall, facing -Y, arms straight out along X,
+    feet on the ground with the toes forward, a round head."""
+    bld = _Builder()
+    torso = [(0.0, 0.0, 0.92 + 0.5 * k / 10) for k in range(11)]
+    _tube(bld, torso, [0.13 + 0.03 * math.sin(math.pi * k / 10) for k in range(11)], ring=14)
+    _limb(bld, _polyline([(0.0, 0.0, 1.42), (0.0, 0.0, 1.5)], 3), 0.05, 0.05)
+    _ellipsoid(bld, (0.0, -0.01, 1.6), (0.09, 0.1, 0.11), nu=14, nv=10)
+    m = {}
+    for side, sx in (("L", 1.0), ("R", -1.0)):
+        arm = [(sx * 0.17, 0.0, 1.38), (sx * 0.45, 0.01, 1.38), (sx * 0.7, 0.0, 1.38), (sx * 0.86, 0.0, 1.38)]
+        _limb(bld, _polyline(arm, 6), 0.045, 0.03)
+        leg = [(sx * 0.09, 0.0, 0.92), (sx * 0.1, -0.01, 0.48), (sx * 0.1, 0.02, 0.08), (sx * 0.1, -0.16, 0.0)]
+        _limb(bld, _polyline(leg[:3], 6), 0.065, 0.04)
+        _limb(bld, _polyline([leg[2], (sx * 0.1, 0.02, 0.03), leg[3]], 3), 0.045, 0.03)
+        for k, pts in ((1, arm), (2, leg)):
+            c = f"leg_{side}{k}"
+            m[f"mk_{c}_root"], m[f"mk_{c}_knee"], m[f"mk_{c}_ankle"], m[f"mk_{c}_tip"] = pts
+    m.update({"mk_head": (0.0, -0.01, 1.71), "mk_tail": (0.0, 0.0, 0.92), "mk_ground": (0.0, 0.0, 0.0)})
+    out = _truth(m, name)
+    out["body"] = "humanoid"
+    return Mesh(bld.positions, bld.triangles, name=name), out
+
+
 KINDS = {
     "fish": fish,
     "fish_nodorsal": lambda: fish(dorsal=False, ventral=False, name="fish_nodorsal"),
@@ -538,8 +562,10 @@ KINDS = {
     "octopus": octopus,
     "dog": dog,
     "lizard": lizard,
+    "person": person,
 }
 QUADRUPED_KINDS = ("dog", "lizard")
+HUMANOID_KINDS = ("person",)
 GENERIC_KINDS = ("slime", "mushroom", "plant", "octopus")
 
 

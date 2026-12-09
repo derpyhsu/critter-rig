@@ -10,7 +10,7 @@ so the neck stays put. The rest of the body does not move.
 import math
 
 from .. import params as P
-from ..mathutil import (rot_x, rot_z, mat3_vec, mat3_mul, mat3_transpose, mat3_column,
+from ..mathutil import (rot_x, rot_y, rot_z, mat3_vec, mat3_mul, mat3_transpose, mat3_column,
                         quat_axis_angle, quat_to_mat3, mat3_to_euler_xyz)
 from .base import AXIS_INDEX, Delta, ramp, register_op
 
@@ -36,6 +36,10 @@ def evaluate(ctx, p, frame):
         return {}
     a = p["angle"] * r
     axis = AXIS_INDEX[p["axis"]]
+    if getattr(ctx.skeleton, "upright", False) and p["axis"] == "yaw":
+        # an upright body (a person): the head bone runs down the neck, so
+        # turning left and right is about the bone's own length
+        axis = AXIS_INDEX["roll"]
     head, neck = spine[0], spine[1]
     d = Delta()
     d.rot[axis] = a
@@ -44,7 +48,8 @@ def evaluate(ctx, p, frame):
     frame, length = ctx.skeleton.frames.get(
         head.name, (((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
                     (neck.u - head.u) * ctx.skeleton.lengths.get("spine", 1.0)))
-    rot = rot_x(math.radians(a)) if axis == 0 else rot_z(math.radians(a))
+    rot = rot_x(math.radians(a)) if axis == 0 else rot_z(math.radians(a)) if axis == 2 else \
+        rot_y(math.radians(a))
     moved = mat3_vec(rot, (0.0, length, 0.0))
     shift = mat3_vec(frame, (moved[0], moved[1] - length, moved[2]))   # in creature space
     root = Delta()
