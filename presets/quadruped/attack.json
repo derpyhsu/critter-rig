@@ -8,7 +8,7 @@
   {
    "op": "translate",
    "dir": "down",
-   "amount": 0.08,
+   "amount": 0.07,
    "curve": "ease_out",
    "at": [
     0,

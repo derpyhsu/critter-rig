@@ -25,6 +25,10 @@ CLIP_FIELDS = {
     "loop": P.Param("loop", "boolean", default=False),
     "root_policy": P.Param("root_policy", "enum", default="in_place", values=("in_place", "free")),
     "seed": P.Param("seed", "integer", default=0, minimum=0, maximum=2**31 - 1),
+    "bpm": P.Param("bpm", "number", exclusive_minimum=0, maximum=400,
+                   doc="Time in beats: with bpm set, 'frames' and every frame range and "
+                       "envelope in the tracks count beats (fractions allowed), turned into "
+                       "frames at fps x 60 / bpm when the clip loads. For motion set to music."),
     "airborne": P.Param("airborne", "boolean", default=False,
                         doc="legged clips: the creature really leaves the ground (a jump), so the "
                             "airborne check allows long stretches with nothing touching it"),
@@ -38,8 +42,37 @@ LOOP_RULES_TEXT = (
     "in loop clips: wave and fin_flutter use cycles over the whole clip, with no decay or envelope; "
     "translate/rotate/scale/curl/roll must set return: true; "
     "shake needs cycles over the whole clip, or an envelope with in > 0 and out > 0; "
-    "return_at needs return: true and must start at or after 'at' ends."
+    "return_at needs return: true and must start at or after 'at' ends; "
+    "without bpm, frames and frame ranges are whole numbers."
 )
+
+
+def in_frames(clip):
+    """A clip timed in beats ("bpm" set) as the same clip timed in frames:
+    'frames', every frame range and envelope are beats x fps x 60 / bpm,
+    rounded to whole frames. Other clips come back unchanged."""
+    if not isinstance(clip, dict) or "bpm" not in clip:
+        return clip
+    out = copy.deepcopy(clip)
+    bpm = out.pop("bpm")
+    fpb = out.get("fps", CLIP_FIELDS["fps"].default) * 60.0 / bpm
+
+    def fr(v):
+        return int(math.floor(v * fpb + 0.5)) if isinstance(v, (int, float)) else v
+    out["frames"] = fr(out.get("frames"))
+    for track in out.get("tracks") or []:
+        op = REGISTRY.get(track.get("op")) if isinstance(track, dict) else None
+        if op is None:
+            continue
+        for name, value in list(track.items()):
+            prm = op.param_map.get(name)
+            if prm is None:
+                continue
+            if prm.kind == "frame_range" and isinstance(value, list):
+                track[name] = [fr(v) for v in value]
+            elif prm.kind == "envelope" and isinstance(value, dict):
+                track[name] = {k: fr(v) for k, v in value.items()}
+    return out
 
 
 def validate(clip):
@@ -47,6 +80,11 @@ def validate(clip):
     errs = []
     if not isinstance(clip, dict):
         return ["clip: must be a JSON object"]
+    if "bpm" in clip:
+        errs = CLIP_FIELDS["bpm"].check(clip["bpm"], "bpm")
+        if errs:
+            return errs
+        return validate(in_frames(clip))
     for key in clip:
         if key not in CLIP_FIELDS:
             errs.append(f"{key}: unknown field")
@@ -161,12 +199,13 @@ def normalize(clip):
 
 
 def load(path):
+    """A clip file, validated, timed in frames (beats turned into frames)."""
     with open(path, encoding="utf-8") as f:
         clip = json.load(f)
     errs = validate(clip)
     if errs:
         raise ClipError(path, errs)
-    return clip
+    return in_frames(clip)
 
 
 def retime(clip, factor):
@@ -257,10 +296,12 @@ def json_schema():
             "description": {"type": "string",
                             "description": "Free text, e.g. the prompt this clip came from."},
             "fps": CLIP_FIELDS["fps"].json_schema(),
-            "frames": CLIP_FIELDS["frames"].json_schema(),
+            "frames": dict(CLIP_FIELDS["frames"].json_schema(), type="number",
+                           description="Clip length in frames (whole), or in beats when bpm is set."),
             "loop": CLIP_FIELDS["loop"].json_schema(),
             "root_policy": CLIP_FIELDS["root_policy"].json_schema(),
             "seed": CLIP_FIELDS["seed"].json_schema(),
+            "bpm": CLIP_FIELDS["bpm"].json_schema(),
             "airborne": CLIP_FIELDS["airborne"].json_schema(),
             "tracks": {"type": "array", "minItems": 1, "items": {"oneOf": track_schemas}},
         },

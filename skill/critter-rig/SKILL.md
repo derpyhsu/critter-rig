@@ -53,7 +53,11 @@ Read `schema/motion.schema.json` for the parameters. The ops:
 | `knee_turn` | legged only: turn knees toward the belly (a creature on its back) | 翻肚、四腳朝天、仰躺掙扎 |
 | four-legged | a dog, a cat, a lizard: legs `leg_L1/R1` front, `leg_L2/R2` hind; the body line runs nose (u 0) → neck → back → tail tip (u 1): tail ≈ `span: [0.78, 1]`, head and neck ≈ `[0, 0.3]`. `gait` `pattern`: `walk4` (one foot at a time, duty ≥ 0.7), default = trot, `gallop` (duty 0.5). Head and neck bends do not move the body. Presets: `presets/quadruped/` | 走、小跑、奔跑、搖尾巴、撲咬 |
 | `limbs` targets | generic shapes (a slime, a plant, an octopus, anything that is not a long body or a body on legs): `limbs` = every limb, `limb_01`.. one. `curl` with `limbs` bends each limb by the whole angle; `wave` `stagger` (degrees) moves limbs one after another. On an upright trunk `yaw` sways side to side, `pitch` leans front/back; on a limb `pitch` raises or drops it. Presets: `presets/generic/` | 觸手擺動、葉子搖、史萊姆彈跳 |
-| `look` | legged, body split at its joints (insects): turn (`yaw`) or nod (`pitch`) the head about the neck, body still | 轉頭、東張西望、點頭、低頭看 |
+| `look` | legged, body split at its joints (insects, four-legged): turn (`yaw`) or nod (`pitch`) the head about the neck, body still | 轉頭、東張西望、點頭、低頭看 |
+| `rear_up` | legged: stand up on the hind legs; the hind roots stay put on any model; other legs fold paws in front of the chest, the tail lifts off the floor. `angle` 90 upright, 65 begging, 45 a rearing horse; `crouch` bends the hind legs | 站起來、討東西、馬抬前腳、熊站起來、用後腳跳舞 |
+| `sit` | legged: sit down; tips up about the shoulders, front legs straight, rump down, hind feet slide in. `angle` 0 = as far as this body allows | 坐下、坐著等、坐著舉手 |
+| `bow` | legged: play bow / curtsy; chest down near the floor, hips up, all feet planted. `angle` 0 = as low as this body allows | 鞠躬、伸懶腰、邀玩 |
+| `lie_down` | legged: lie on the belly; body sinks on bending legs, then the legs tuck under | 趴下、躺下休息 |
 
 Words → numbers:
 
@@ -68,6 +72,8 @@ Words → numbers:
 
 A wave that starts mid-clip needs `envelope.in` (≥ 3 frames) or it pops.
 
+Set to music: put `"bpm": 128` on the clip and write `frames`, every `at`, `return_at` and `envelope` in beats (fractions fine: `[7.5, 8]`); they turn into frames at `fps × 60 / bpm` when the clip loads. A clip that ends in a new pose (sat down, lying) uses `"root_policy": "free"`.
+
 Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit, death, spawn, attack):
 
 - Leg targets: `legs`, `legs_L`/`legs_R`, `legs_front`/`legs_back` (first/last pair), `legs_fore`/`legs_hind` (front/back half), `group_A`/`group_B`, or one leg `leg_L1`, `leg_R2`… (pairs counted from the head; held limbs such as claws come first). Legs a creature lacks are skipped and listed.
@@ -77,6 +83,7 @@ Legged creatures (`presets/legged/`: idle, walk, run, turn_left, turn_right, hit
 - 走快一點 → more `cycles` or a shorter clip; 步伐大一點 → `stride` (too long fails `leg_reach`); 跑 → `duty` 0.5. `pitch` angle < 0 = nose up.
 - `in_place` (default): the report's `travel` gives `bl_per_s` / `deg_per_s` for the engine to move the object at. `root_policy: "free"`: the root really walks or turns.
 - Leg checks: `foot_slip`, `ground_penetration` (feet and knees), `leg_reach`, `knee_flip`, `leg_cross`, `body_ground`, `airborne`, `knee_angle`. A body that rolls over must stay on the ground (tip onto a side, then the back): fold the legs it lands on with `spread` 0 and `knee_turn` them so the knees clear the floor.
+- Body motion too big for the legs is scaled down frame by frame, only where the feet would lose the floor and only the part to blame (root or body bones); the report's `body_fitted` says how far and in how many frames. Big poses on four legs go through `rear_up`, `sit`, `bow`, `lie_down`: they keep the feet planted on every model, so prefer them to hand-tuned `rotate` + `translate`.
 - The pipeline keeps the creature on the ground for you: when no foot is planted it rests on its lowest point, and the body is never pushed into the floor (report: `settled_bl`). So don't tune `translate` heights per creature to make a fall land. Jumps and drops from the air: set `"airborne": true` on the clip, or settling pulls it back down.
 - Insects with room in the bone budget get a body bone per segment (head, prothorax, thorax, abdomen; the report notes it). Rear up = `rotate` root pitch (negative, nose up) plus a `curl` pitch on `span` [0.7, 1] to keep the abdomen level. Spiders and crabs keep two body bones; `look` does nothing on them.
 - Limbs held off the ground in the model (claws, a mantis's front legs) are listed in the report notes: they ride with the body and `gait` skips them. Move them with `reach` (wave a claw, snap) or `leg_curl`.

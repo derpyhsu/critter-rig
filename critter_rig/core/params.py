@@ -125,7 +125,9 @@ class Param:
         elif k == "enum":
             s["enum"] = list(self.values)
         elif k == "frame_range":
-            s.update({"type": "array", "items": {"type": "integer", "minimum": 0},
+            # numbers: a clip timed in beats (bpm) may use fractions; the
+            # validator wants whole frames once beats are turned into frames
+            s.update({"type": "array", "items": {"type": "number", "minimum": 0},
                       "minItems": 2, "maxItems": 2})
         elif k == "u_range":
             s.update({"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1},
@@ -145,8 +147,8 @@ class Param:
             s["$ref"] = "#/$defs/amp_profile"
         elif k == "envelope":
             s.update({"type": "object", "additionalProperties": False,
-                      "properties": {"in": {"type": "integer", "minimum": 0},
-                                     "out": {"type": "integer", "minimum": 0}}})
+                      "properties": {"in": {"type": "number", "minimum": 0},
+                                     "out": {"type": "number", "minimum": 0}}})
         elif k == "axes":
             s.update({"type": "array", "items": {"enum": list(AXES)},
                       "minItems": 1, "uniqueItems": True})

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/derpyhsu/critter-rig/schema/motion.schema.json",
   "title": "critter-rig clip",
-  "description": "One animation clip built from ops. Angles in degrees, distances in BL (body lengths), time in frames. Rules checked by the validator, not by this schema: 'at' and 'return_at' must end at or before 'frames'; wave/fin_flutter/shake need exactly one of cycles or freq_hz; in loop clips: wave and fin_flutter use cycles over the whole clip, with no decay or envelope; translate/rotate/scale/curl/roll must set return: true; shake needs cycles over the whole clip, or an envelope with in > 0 and out > 0; return_at needs return: true and must start at or after 'at' ends.",
+  "description": "One animation clip built from ops. Angles in degrees, distances in BL (body lengths), time in frames. Rules checked by the validator, not by this schema: 'at' and 'return_at' must end at or before 'frames'; wave/fin_flutter/shake need exactly one of cycles or freq_hz; in loop clips: wave and fin_flutter use cycles over the whole clip, with no decay or envelope; translate/rotate/scale/curl/roll must set return: true; shake needs cycles over the whole clip, or an envelope with in > 0 and out > 0; return_at needs return: true and must start at or after 'at' ends; without bpm, frames and frame ranges are whole numbers.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -29,9 +29,10 @@
       "default": 30
     },
     "frames": {
-      "type": "integer",
+      "type": "number",
       "minimum": 1,
-      "maximum": 1000
+      "maximum": 1000,
+      "description": "Clip length in frames (whole), or in beats when bpm is set."
     },
     "loop": {
       "type": "boolean",
@@ -49,6 +50,12 @@
       "minimum": 0,
       "maximum": 2147483647,
       "default": 0
+    },
+    "bpm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 400,
+      "description": "Time in beats: with bpm set, 'frames' and every frame range and envelope in the tracks count beats (fractions allowed), turned into frames at fps x 60 / bpm when the clip loads. For motion set to music."
     },
     "airborne": {
       "type": "boolean",
@@ -108,7 +115,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -120,15 +127,93 @@
                 "additionalProperties": false,
                 "properties": {
                   "in": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   },
                   "out": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   }
                 },
                 "description": "Fade strength in/out over this many frames."
+              }
+            }
+          },
+          {
+            "title": "bow",
+            "description": "Bow (a dog's play bow, a curtsy): the chest goes down toward the floor, the front legs fold, the hips stay up on straight hind legs; all feet stay planted.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "bow"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 45,
+                "description": "How far the front end goes down, degrees, the hips staying up. 0: as far as brings the chest down near the floor for this body; never further.",
+                "default": 0
+              },
+              "reach": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How far (share of the leg's length) the front feet slide forward along the floor as the chest goes down, the forelegs stretching out in front.",
+                "default": 0.08
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
               }
             }
           },
@@ -194,7 +279,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -209,7 +294,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -299,7 +384,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -314,7 +399,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -422,7 +507,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -434,11 +519,11 @@
                 "additionalProperties": false,
                 "properties": {
                   "in": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   },
                   "out": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   }
                 },
@@ -600,7 +685,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -676,7 +761,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -691,7 +776,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -787,7 +872,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -802,7 +887,79 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "lie_down",
+            "description": "Lie down on the belly: the body sinks to the floor on bending legs, feet planted, and the legs tuck in under it at the end.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "lie_down"
+              },
+              "fold": {
+                "enum": [
+                  "under",
+                  "out"
+                ],
+                "description": "under: the legs fold in under the belly (a dog lying down); out: they fold out to the sides (an insect).",
+                "default": "under"
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -866,7 +1023,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -881,7 +1038,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -982,7 +1139,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -997,7 +1154,99 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
+            "title": "rear_up",
+            "description": "Stand up on the hind legs: the body pitches up about the hind legs' roots, which stay put; the other legs fold their paws in front of the chest and the tail stays off the floor.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "rear_up"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 90,
+                "description": "How far the body pitches up, degrees: 90 stands straight up, 65 a dog begging, 45 a horse rearing.",
+                "default": 65
+              },
+              "fold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How far the raised legs fold their paws in front of the chest. 0: they keep their standing pose and stick forward with the body.",
+                "default": 1.0
+              },
+              "tail": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Share of the pitch the tail turns back by (over its first three bones), so it stays off the floor.",
+                "default": 0.8
+              },
+              "crouch": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5,
+                "description": "How far the hips sink as the body comes up, a share of the hind legs' length: bent hind legs, as a real animal stands, with room to sway.",
+                "default": 0.12
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1060,7 +1309,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1075,7 +1324,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1166,7 +1415,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1181,7 +1430,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1301,7 +1550,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1316,7 +1565,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1448,7 +1697,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1460,15 +1709,100 @@
                 "additionalProperties": false,
                 "properties": {
                   "in": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   },
                   "out": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   }
                 },
                 "description": "Fade strength in/out over this many frames."
+              }
+            }
+          },
+          {
+            "title": "sit",
+            "description": "Sit down: the body tips up about the shoulders, so the front legs stay straight and the rump goes down near the floor; the hind feet slide in under it and the hind legs fold.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "sit"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 60,
+                "description": "How far the body tips up, degrees. 0: as far as brings the rump down near the floor for this body.",
+                "default": 0
+              },
+              "tuck": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How far (share of the leg's length) the hind feet slide forward under the body as it sits, so the hind legs fold.",
+                "default": 0.35
+              },
+              "tail": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Share of the tip-up the tail turns back by, so it lies along the floor.",
+                "default": 0.6
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
               }
             }
           },
@@ -1526,7 +1860,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1541,7 +1875,7 @@
               "return_at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1686,7 +2020,7 @@
               "at": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": 0
                 },
                 "minItems": 2,
@@ -1698,11 +2032,11 @@
                 "additionalProperties": false,
                 "properties": {
                   "in": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   },
                   "out": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0
                   }
                 },

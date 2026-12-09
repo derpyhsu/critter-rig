@@ -169,6 +169,10 @@ class OpsTest(unittest.TestCase):
             "leg_curl": {"op": "leg_curl", "amount": 0.8, "return": True},
             "knee_turn": {"op": "knee_turn", "return": True},
             "look": {"op": "look", "angle": 30, "return": True},
+            "rear_up": {"op": "rear_up", "angle": 60, "return": True},
+            "bow": {"op": "bow", "return": True},
+            "sit": {"op": "sit", "return": True},
+            "lie_down": {"op": "lie_down", "return": True},
         }
         self.assertEqual(set(tracks), set(REGISTRY), "add a loop case for every new op")
         for name, t in tracks.items():

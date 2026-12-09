@@ -485,6 +485,9 @@ SETTLE_SMOOTH = 2    # frames: the correction is averaged over +-this many frame
 
 
 BODY_FIT_STEPS = (1.0, 0.8, 0.65, 0.5, 0.4, 0.3, 0.2, 0.14, 0.1, 0.07, 0.05, 0.035, 0.025)
+FIT_GROUND_TOL = 0.001   # BL a foot may dip below the floor before the body motion is fitted
+                         # (half the check's limit: the keys written to the file move it a little)
+BODY_FIT_EASE = 4        # frames a per-frame body scale eases in and out over
 
 
 def fit_body(ev, rig, body=None):
@@ -502,30 +505,121 @@ def fit_body(ev, rig, body=None):
     walking_frames = {f for t in gaits if t.get("at") for f in range(t["at"][0], t["at"][1] + 1)}
     if whole or ev.clip.get("airborne"):
         plant(ev, rig)
-        ev.body_fit = 1.0
+        ev.body_fit, ev.body_fit_frames = 1.0, 0
         return 1.0, settle(ev, rig, body)
     legs = {rig.joints[i].name for c in rig.legs for i in _chain(rig, c)}
     orig = [{b: (list(d.rot), list(d.loc), list(d.scale)) for b, d in fr.items()} for fr in ev.frames]
-    used = BODY_FIT_STEPS[-1]
-    for s in BODY_FIT_STEPS:
+    n = len(ev.frames)
+
+    root_name = next(j.name for j in rig.joints if j.parent is None)
+    travelled, last = [], ((0.0,) * 3, (0.0,) * 3)
+    for f in range(n):
+        if f in walking_frames and root_name in orig[f]:
+            last = (tuple(orig[f][root_name][0]), tuple(orig[f][root_name][1]))
+        travelled.append(last if f not in walking_frames else ((0.0,) * 3, (0.0,) * 3))
+
+    def apply(kr, kb):
+        """Plant with the root's motion scaled by kr[f] and the body bones'
+        by kb[f]; per frame, are all standing feet within reach?"""
         for f, (fr, o) in enumerate(zip(ev.frames, orig)):
             for b in list(fr):
                 if b not in o:
                     del fr[b]           # written by the last plant
             for b, (rot, loc, sc) in o.items():
                 d = Delta()
-                k = 1.0 if b in legs or f in walking_frames else s
-                d.rot = [k * v for v in rot]
-                d.loc = [k * v for v in loc]
+                k = (1.0 if b in legs or f in walking_frames
+                     else kr[f] if b == root_name else kb[f])
+                # a root that walked somewhere ('at' walk, free root) keeps
+                # where the walk took it: only the motion since is scaled
+                base_r, base_l = travelled[f] if b == root_name else ((0.0,) * 3, (0.0,) * 3)
+                d.rot = [br + k * (v - br) for v, br in zip(rot, base_r)]
+                d.loc = [bl_ + k * (v - bl_) for v, bl_ in zip(loc, base_l)]
                 d.scale = [1.0 + k * (v - 1.0) for v in sc]
                 fr[b] = d
         plant(ev, rig)
         lift = settle(ev, rig, body)
-        if all(r["reached"] or rig.legs[c].get("raised") for c, frames in ev.legs.items() for r in frames):
-            used = s
+        floor = rig.ground_z - FIT_GROUND_TOL * rig.body_length
+        ok = [all((frames[f]["reached"] and frames[f]["tip"][2] >= floor) or rig.legs[c].get("raised")
+                  for c, frames in ev.legs.items())
+              for f in range(n)]
+        return ok, lift
+
+    # Each frame keeps as much of the body's motion as its own feet allow:
+    # a big move in one part of the clip (standing up, a lunge) no longer
+    # shrinks the rest of it. And only the motion that takes the feet out of
+    # reach shrinks: a frame that is fine with the root's motion alone (a
+    # body standing up on its hind legs while the back sways) shrinks the
+    # body bones only, one fine with the bones alone the root only. Every
+    # scale is tried on the whole clip, each frame takes the largest that
+    # worked there, eased in and out over BODY_FIT_EASE frames.
+    one, zero = [1.0] * n, [0.0] * n
+    ok, lift = apply(one, one)
+    if all(ok):
+        ev.body_fit, ev.body_fit_frames = 1.0, 0
+        return 1.0, lift
+    root_ok, _ = apply(one, zero)          # the bones are what is too much
+    bones_ok, _ = apply(zero, one)         # the root is
+    mode = ["none" if ok[f] else "bones" if root_ok[f] else "root" if bones_ok[f] else "both"
+            for f in range(n)]
+
+    def scales(k):
+        kr = [k[f] if mode[f] in ("root", "both") else 1.0 for f in range(n)]
+        kb = [k[f] if mode[f] in ("bones", "both") else 1.0 for f in range(n)]
+        return kr, kb
+    best = [1.0 if m == "none" else None for m in mode]
+    for s_ in BODY_FIT_STEPS[1:]:
+        ok, lift = apply(*scales([s_] * n))
+        for f in range(n):
+            if ok[f] and best[f] is None:
+                best[f] = s_
+        if all(b_ is not None for b_ in best):
             break
-    ev.body_fit = used
-    return used, lift
+    ks = [BODY_FIT_STEPS[-1] if b_ is None else b_ for b_ in best]
+    loop = bool(ev.clip.get("loop"))
+    for _ in range(4):
+        kr, kb = scales(ks)
+        kr = _ease_min(kr, BODY_FIT_EASE, loop)
+        kb = _ease_min(kb, BODY_FIT_EASE, loop)
+        ok, lift = apply(kr, kb)
+        if all(ok):
+            break
+        # still short somewhere (the eased neighbours changed the pose):
+        # one step less there
+        for f in range(n):
+            if not ok[f]:
+                if mode[f] == "none":
+                    mode[f] = "both"
+                i = BODY_FIT_STEPS.index(ks[f]) if ks[f] in BODY_FIT_STEPS else len(BODY_FIT_STEPS) - 1
+                ks[f] = BODY_FIT_STEPS[min(i + 1, len(BODY_FIT_STEPS) - 1)]
+    least = [min(a_, b_) for a_, b_ in zip(kr, kb)]
+    ev.body_fit = round(min(least), 3)
+    ev.body_fit_frames = sum(1 for k in least if k < 0.999)
+    ev.body_fit_parts = sorted({m for m, k in zip(mode, least) if k < 0.999 and m != "none"})
+    return ev.body_fit, lift
+
+
+def _ease_min(ks, w, loop):
+    """Per-frame scales no larger than any within w frames (so a frame that
+    needs less is reached gradually), then averaged over w frames; never
+    above what a frame itself allows."""
+    n = len(ks)
+    if loop and n > 2:
+        # the last frame is the first one again: one scale for both, and
+        # the easing wraps round the loop
+        ks = list(ks)
+        ks[0] = ks[-1] = min(ks[0], ks[-1])
+        period = n - 1
+    else:
+        period = None
+
+    def idx(f, k):
+        return (f + k) % period if period else min(n - 1, max(0, f + k))
+    low = [min(ks[idx(f, k)] for k in range(-w, w + 1)) for f in range(n)]
+    out = [sum(low[idx(f, k)] for k in range(-w, w + 1)) / (2 * w + 1) for f in range(n)]
+    out = [min(a, b) for a, b in zip(out, ks)]
+    if period:
+        out[-1] = out[0]
+    return out
 
 
 def settle(ev, rig, samples):

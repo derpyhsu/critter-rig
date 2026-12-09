@@ -56,4 +56,9 @@ def evaluate(ctx, p, frame):
     undo = quat_to_mat3(quat_axis_angle(ax, -math.radians(a)))
     back = Delta()
     back.rot = [math.degrees(x) for x in mat3_to_euler_xyz(undo)]
+    if getattr(ctx.skeleton, "anchored", False):
+        # a four-legged body is put back under the head after the clip is
+        # evaluated (quadruped.anchor_body); a root shift here would only
+        # push it off its feet, more so on a body that is tipped up or down
+        return {head.name: d, neck.name: back}
     return {head.name: d, neck.name: back, "root": root}

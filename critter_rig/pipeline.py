@@ -183,6 +183,9 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
         return keymod.reduce(times, values, kind, tol)
 
     body = legs.body_samples(mesh, weights, rig) if rig.legs else None
+    # four-legged bodies are held still under the head after evaluation
+    # (quadruped.anchor_body): ops need not move the root to keep it there
+    rig.skeleton.anchored = bool(rig.quadruped)
     ground = min(p[2] for p in mesh.positions)
     if body:
         # how high the body (legs left out) sits off the floor, for gaits
@@ -217,7 +220,8 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
                       "loop": ev.clip["loop"], "digest": ev.digest(),
                       "skipped": [f"{op} -> {t}" for _, op, t in ev.skipped], "checks": res,
                       "keys": kept, **({"settled_bl": round(settled, 4)} if settled > 1e-6 else {}),
-                      **({"body_fitted": f"body motion x{ev.body_fit} (the legs cannot reach further)"}
+                      **({"body_fitted": f"body motion down to x{ev.body_fit} in {getattr(ev, 'body_fit_frames', 0)} of {len(ev.frames)} frames"
+                                       f" ({'/'.join({'bones': 'body bones only', 'root': 'root only', 'both': 'root and bones'}[m] for m in getattr(ev, 'body_fit_parts', []) or ['both'])}; the legs cannot reach further)"}
                          if getattr(ev, "body_fit", 1.0) < 1.0 else {}), **({"travel": legs.travel(ev)} if rig.legs and legs.travel(ev) else {})})
         out_clips.append((ev.clip["name"], reduced, full))
     out_clips = _pad_channels(out_clips, rig)
