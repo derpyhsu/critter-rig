@@ -24,7 +24,7 @@ import heapq
 import math
 
 from ..core import mathutil as M
-from .analyze import Analysis, _principal_2d, sample_surface
+from .analyze import Analysis, _principal_2d, sample_surface, edge_points
 
 GRID = 44              # cells along the model's largest extent
 BAND = 1.5             # band width of the walk, in cells
@@ -221,7 +221,9 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     def to_c(p):
         d = M.sub(p, o)
         return (M.dot(d, frame["x"]), M.dot(d, frame["y"]), M.dot(d, frame["z"]))
-    coords = [to_c(p) for p in pts]
+    P = mesh.positions
+    bb = max(max(p[i] for p in P) - min(p[i] for p in P) for i in range(3))
+    coords = [to_c(p) for p in pts + edge_points(mesh, bb / GRID / 2)]
     size = max(max(p[i] for p in coords) - min(p[i] for p in coords) for i in range(3))
     solid, center, h = _voxelize(coords, size)
     # Base: the solid cell nearest the bottom middle.

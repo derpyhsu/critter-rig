@@ -121,6 +121,13 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             chain, v, dl = nl
             near = 1.0 - smoothstep(0.15 * bl, 0.3 * bl, dl)
             wl = near * smoothstep(0.0, 0.12, v)
+            # A side leg fades out at the midline: the left hind leg must not
+            # move the right half of the back (a stocky body: the surface walk
+            # from both feet meets on the spine, and the two legs would flip
+            # between neighbouring vertices there).
+            rx = leg_paths[chain][0][-1][0]      # the foot says which side
+            if abs(rx) > MIDLINE_FADE * bl:
+                wl *= smoothstep(0.0, MIDLINE_FADE * bl, p[0] if rx > 0 else -p[0])
             if wl > 0.0:
                 if wl > 0.5:
                     leg_counts[chain] += 1
@@ -153,6 +160,19 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     if leg_idx:
         leg_of = {i: c for c, idx in leg_idx.items() for i in idx}
         raw = [_one_leg(w, leg_of) for w in raw]
+        # Smoothing spreads a leg's weight back over the midline: fade again.
+        side_x = {c: leg_paths[c][0][-1][0] for c in leg_paths}
+        faded = []
+        for p, w in zip(mesh.positions, raw):
+            out = {}
+            for j, x in w.items():
+                c = leg_of.get(j)
+                if c is not None and abs(side_x[c]) > MIDLINE_FADE * bl:
+                    x *= smoothstep(0.0, MIDLINE_FADE * bl, p[0] if side_x[c] > 0 else -p[0])
+                out[j] = x
+            total = sum(out.values()) or 1.0
+            faded.append({j: x / total for j, x in out.items()})
+        raw = faded
     out_j, out_w = [], []
     for w in raw:
         js, ws = _top(w, max_influences, min_weight)
@@ -223,11 +243,15 @@ def _smooth(raw, mesh, bl, radius_bl):
         return max(abs(wa.get(k, 0.0) - wb.get(k, 0.0)) for k in set(wa) | set(wb))
 
     active = {x for a, b in es if jump(a, b) > 0.25 for x in (a, b)}
+    ring_of = {x: 0 for x in active}
     ring = set(active)
-    for _ in range(passes):             # grow by as many rings as passes
+    for r in range(1, passes + 1):      # grow by as many rings as passes
         ring = {y for x in ring for y in nbr[x]} - active
         active |= ring
+        for x in ring:
+            ring_of[x] = r
     active = sorted(active)
+    orig = {i: dict(merged[i]) for i in active}
     for _ in range(passes):
         new = {}
         for i in active:
@@ -245,6 +269,13 @@ def _smooth(raw, mesh, bl, radius_bl):
             new[i] = w
         for i, w in new.items():
             merged[i] = w
+    # Taper the smoothing out towards the edge of the zone, so its rim does
+    # not leave a new step against the untouched vertices next to it.
+    for i in active:
+        keep = ring_of[i] / (passes + 1)
+        if keep > 0.0:
+            a, b = orig[i], merged[i]
+            merged[i] = {k: keep * a.get(k, 0.0) + (1.0 - keep) * b.get(k, 0.0) for k in set(a) | set(b)}
     return [merged[i] for i in ids], len(active)
 
 
@@ -326,6 +357,7 @@ def _leg_path(rig, chain, idx):
     return pts, starts + [1.0], seg, total
 
 
+MIDLINE_FADE = 0.03  # side legs fade to nothing over this distance (BL) before the midline
 SURFACE_REACH = 1.3   # the walk from a foot goes this far past the leg's root
 WALK_MAX_RATIO = 1.8  # foot-to-root walk longer than this x the bones: not a clean leg
 

@@ -76,6 +76,25 @@ def sample_surface(mesh, n=N_SAMPLES, seed=0):
     return out
 
 
+def edge_points(mesh, step):
+    """Points along every triangle edge, at most `step` apart. Area sampling
+    leaves long thin (sliver) triangles almost bare, and the voxel shell then
+    has gaps the outside leaks through: low-poly game models have many."""
+    pos = mesh.positions
+    seen, out = set(), []
+    for t in mesh.triangles:
+        for u, v in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            e = (u, v) if u < v else (v, u)
+            if e in seen:
+                continue
+            seen.add(e)
+            a, b = pos[u], pos[v]
+            n = max(1, int(M.norm(M.sub(b, a)) / step) + 1)
+            for i in range(n + 1):
+                out.append(M.add(a, M.scale(M.sub(b, a), i / n)))
+    return out
+
+
 def _pct(vals, q):
     if not vals:
         return 0.0

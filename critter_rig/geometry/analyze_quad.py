@@ -26,13 +26,15 @@ import math
 from collections import deque
 
 from ..core import mathutil as M
-from .analyze import Analysis, sample_surface
+from .analyze import Analysis, sample_surface, edge_points
 from . import analyze_generic as G
 
 GRID = 64
-PERSIST = 0.12        # a far end counts if its branch runs this share of the size on its own
+PERSIST = 0.12        # a far end counts if its branch runs this share of the size on its own...
+PERSIST_H = 0.15      # ...or this share of the height (short legs on a long body: pig, sheep)
 FOOT_HEIGHT = 0.12    # a far end this low (share of the height) is a foot
 SPINE_POINTS = 9
+ROOT_SIDE = 0.3     # a leg root keeps at least this share of the leg's sideways offset
 N_SAMPLES = 40000
 EXTRA_SIDE = 0.1      # a far end this far off the midline (share of the size)...
 EXTRA_LONG = 0.6      # ...and this long (share of a leg) is a limb, not an ear      # mk_head, mk_spine_1..7, mk_tail
@@ -120,6 +122,11 @@ def _bends(pts):
     return pts[best[1]], pts[best[2]]
 
 
+def _bbox_size(mesh):
+    P = mesh.positions
+    return max(max(p[i] for p in P) - min(p[i] for p in P) for i in range(3))
+
+
 def analyze(mesh, up=(0.0, 0.0, 1.0)):
     # dense enough that the finer grid's shell has no holes for the outside to leak through
     pts = sample_surface(mesh, N_SAMPLES)
@@ -129,7 +136,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     def to_c(p):
         d = M.sub(p, o)
         return (M.dot(d, frame["x"]), M.dot(d, frame["y"]), M.dot(d, frame["z"]))
-    coords = [to_c(p) for p in pts]
+    coords = [to_c(p) for p in pts + edge_points(mesh, _bbox_size(mesh) / GRID / 2)]
     ext = [max(p[i] for p in coords) - min(p[i] for p in coords) for i in range(3)]
     size, height = max(ext), ext[2]
     saved = G.GRID
@@ -146,7 +153,7 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     for node in nodes:
         node["depth_max"] = max(depth[q] for q in node["cells"])
     root = next(n for n, node in enumerate(nodes) if core in node["cells"])
-    ends = _far_ends(nodes, root, PERSIST * size / (G.BAND * h))
+    ends = _far_ends(nodes, root, min(PERSIST * size, PERSIST_H * height) / (G.BAND * h))
     feet = [e for e in ends if nodes[e[0]]["pos"][2] <= FOOT_HEIGHT * height]
     if len(feet) != 4:
         return None
@@ -221,7 +228,12 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
         # comes out and the thick body above it, at the body's middle height
         # or halfway down to where the leg comes out.
         top = M.lerp(line[k0], line[k1], 0.5)
-        leg[0] = (top[0], top[1], 0.5 * (line[k1][2] + pos[root][2]))
+        # Stay on the leg's own side: in a stocky body (a pug's hips) the
+        # thick part is reached at the midline, and a hip there would swing
+        # the leg about the spine.
+        out_x = line[k1][0]
+        x = top[0] if top[0] * out_x > 0 and abs(top[0]) >= ROOT_SIDE * abs(out_x) else ROOT_SIDE * out_x
+        leg[0] = (x, top[1], 0.5 * (line[k1][2] + pos[root][2]))
         tip = (leg[-1][0], leg[-1][1], 0.0)
         leg[-1] = tip
         legs.append((leg, tip))
