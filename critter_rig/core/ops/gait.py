@@ -46,7 +46,7 @@ FLEX_PEAK = -0.03   # cycle position (0 = first hind footfall) of the most arche
 FLEX_STEPS = (1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.0)   # shares of the asked bend scored
 FLEX_KEEP = 0.95    # the strongest bend whose stride is at least this share of the best
 FIT_SAMPLES = 48    # cycle positions checked per leg when fitting a stride to a bending back
-GALLOP_WIDE = 0.15  # galloping, the hind feet land this share of the stride wider, outside the fore feet
+GALLOP_WIDE = 0.2   # galloping, the hind feet land this share of the stride wider, outside the fore feet
 LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
 _MOVE = {"forward": (0.0, -1.0, 0.0), "back": (0.0, 1.0, 0.0),

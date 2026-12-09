@@ -35,6 +35,7 @@ PERSIST_H = 0.15      # ...or this share of the height (short legs on a long bod
 FOOT_HEIGHT = 0.12    # a far end this low (share of the height) is a foot
 SPINE_POINTS = 9
 FOOT_MAX = {"1": 0.3, "2": 0.4}   # the last leg bone's largest share of the leg (front, hind)
+ROOT_UP = 0.85      # a leg root sits this share of the way up from the belly to the back
 KNEE_BEND = 0.08    # a knee stands off the root-tip line at least this share of the leg
 ROOT_SIDE = 0.85    # a leg root keeps at least this share of the leg's sideways offset
 N_SAMPLES = 40000
@@ -322,6 +323,15 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
         tail_line = [pos[root], (0.0, hips[1] + 0.1 * size, hips[2])]
         notes.append("no tail found: the body line ends past the hips")
     line = G._smooth(head_line + tail_line, rounds=3)
+    # A shoulder or hip joint sits high, just under the back: the upper arm
+    # and thigh run from there down through the body to the elbow and
+    # stifle. Rooted at the belly, the legs are short stubs that barely
+    # swing.
+    for name in ("leg_L1", "leg_L2", "leg_R1", "leg_R2"):
+        r = markers[f"mk_{name}_root"]["pos"]
+        back = min(line, key=lambda q: abs(q[1] - r[1]))[2]
+        if back > r[2]:
+            put(f"mk_{name}_root", (r[0], r[1], r[2] + ROOT_UP * (back - r[2])))
     sp = G._resample(line, SPINE_POINTS)
     put("mk_head", sp[0])
     for k in range(1, SPINE_POINTS - 1):
