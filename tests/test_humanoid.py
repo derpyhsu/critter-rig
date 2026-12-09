@@ -55,3 +55,32 @@ class HumanoidPipelineTest(unittest.TestCase):
             self.assertEqual(bad, [], c["name"])
         self.assertIn("leg_L1_00", r["bones"])
         self.assertTrue(any("arms hang" in n for n in r["notes"]))
+
+
+class FingerTest(unittest.TestCase):
+    def test_spread_fingers_are_found_thumb_first(self):
+        mesh, _ = creatures.make("person_hands")
+        an = analyze_humanoid.analyze(mesh)
+        mk = {k: v["pos"] for k, v in an.markers.items()}
+        self.assertTrue(any("fingers: 5 on the left hand, 5 on the right" in n for n in an.notes))
+        for side, sx in (("L", 1.0), ("R", -1.0)):
+            hand = mk[f"mk_leg_{side}1_tip"]
+            for k in range(1, 6):
+                tip = mk[f"mk_finger_{side}{k}_tip"]
+                # every fingertip sits past the wrist, out at the hand
+                self.assertGreater(sx * tip[0], sx * hand[0] - 0.15, (side, k))
+            # the thumb comes first and points to the front (-Y)
+            self.assertLess(mk[f"mk_finger_{side}1_tip"][1], mk[f"mk_finger_{side}5_tip"][1])
+
+    def test_mitten_hands_get_no_fingers(self):
+        mesh, _ = creatures.make("person")
+        an = analyze_humanoid.analyze(mesh)
+        self.assertFalse(any(k.startswith("mk_finger_") for k in an.markers))
+
+    def test_fingers_are_rigged_and_grip_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = pipeline.run(os.path.join(d, "p.glb"), kind="person_hands")
+        fingers = [b for b in r["bones"] if b.startswith("finger_")]
+        self.assertEqual(len(fingers), 20)
+        punch = next(c for c in r["clips"] if c["name"] == "punch")
+        self.assertEqual([k for k, v in punch["checks"].items() if not v["ok"]], [])

@@ -80,3 +80,17 @@ def soften_knees(ev, rig):
         d = fr.get("root") or Delta()
         d.loc[2] -= drop
         fr["root"] = d
+
+
+RELAXED_FINGERS = 20.0   # degrees a person's finger joints curl at rest
+
+
+def relax_hands(ev, rig):
+    """Fingers curl a little at rest (a hand hanging at the side is not
+    flat), on top of whatever the clip asks (grip)."""
+    bones = [j.name for j in rig.joints if j.chain.startswith("finger_")]
+    for fr in ev.frames:
+        for name in bones:
+            d = fr.get(name) or Delta()
+            d.rot[2] += (1.0 if name[7] == "L" else -1.0) * RELAXED_FINGERS
+            fr[name] = d

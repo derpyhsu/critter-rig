@@ -702,6 +702,96 @@
             }
           },
           {
+            "title": "grip",
+            "description": "Curl the fingers (a fist, a grab, a relaxed hand) or bend them back; hands without finger bones are skipped.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "const": "grip"
+              },
+              "target": {
+                "enum": [
+                  "fingers",
+                  "fingers_L",
+                  "fingers_R",
+                  "finger_L1",
+                  "finger_L2",
+                  "finger_L3",
+                  "finger_L4",
+                  "finger_L5",
+                  "finger_R1",
+                  "finger_R2",
+                  "finger_R3",
+                  "finger_R4",
+                  "finger_R5"
+                ],
+                "description": "Which bones: root, a chain, 'fins' for every fin chain, or (generic shapes) 'limbs' for every limb, limb_01.. for one.",
+                "default": "fingers"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -60,
+                "maximum": 110,
+                "description": "Degrees each finger joint bends toward the palm: 75 a loose fist, 100 a tight one, 30 a relaxed hand; negative spreads the fingers back.",
+                "default": 75
+              },
+              "curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "description": "Easing from start to full value.",
+                "default": "ease_in_out"
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start, end] frames, inclusive. Default: whole clip."
+              },
+              "return": {
+                "type": "boolean",
+                "description": "Go back to rest. Without return_at: out and back inside 'at'.",
+                "default": false
+              },
+              "return_at": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Frames to come back over; starts at or after 'at' end."
+              },
+              "return_curve": {
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "back_out",
+                  "elastic_out",
+                  "bounce_out"
+                ],
+                "default": "ease_in_out"
+              }
+            }
+          },
+          {
             "title": "knee_turn",
             "description": "Turn knees toward the belly side (legs folded on a creature lying on its back).",
             "type": "object",

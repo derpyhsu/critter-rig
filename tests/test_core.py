@@ -173,6 +173,7 @@ class OpsTest(unittest.TestCase):
             "bow": {"op": "bow", "return": True},
             "sit": {"op": "sit", "return": True},
             "lie_down": {"op": "lie_down", "return": True},
+            "grip": {"op": "grip", "return": True},
         }
         self.assertEqual(set(tracks), set(REGISTRY), "add a loop case for every new op")
         for name, t in tracks.items():

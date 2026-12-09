@@ -10,6 +10,7 @@ from . import curves
 LIMB_TARGETS = ("limbs",) + tuple(f"limb_{k:02d}" for k in range(1, 13))
 TARGETS = ("root", "spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins") + LIMB_TARGETS
 CHAIN_TARGETS = ("spine", "fin_L", "fin_R", "fin_D", "fin_V", "tail_fin", "fins") + LIMB_TARGETS
+FINGER_TARGETS = ("fingers", "fingers_L", "fingers_R") + tuple(f"finger_{s}{k}" for s in "LR" for k in range(1, 6))
 LEG_GROUPS = ("legs", "legs_L", "legs_R", "legs_front", "legs_back", "legs_fore", "legs_hind",
               "group_A", "group_B")
 LEG_TARGETS = LEG_GROUPS + tuple(f"leg_{s}{k}" for s in "LR" for k in range(1, 6))

@@ -531,6 +531,8 @@ def fit(skeleton, p):
     # lizard's body is a finger above the ground (skeleton.clearance, BL,
     # set by the pipeline from the mesh).
     clear = getattr(skeleton, "clearance", None)
+    if getattr(skeleton, "upright", False):
+        clear = None        # a person's body is over the legs, not slung low between them
     if clear is not None and drop + bob > CLEAR_SHARE * clear:
         k = CLEAR_SHARE * max(0.0, clear) / (drop + bob)
         drop, bob = drop * k, bob * k

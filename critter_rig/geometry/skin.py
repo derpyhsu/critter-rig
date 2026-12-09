@@ -64,7 +64,7 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
     for i, j in enumerate(joints):
         if j.chain in legs:
             leg_idx.setdefault(j.chain, []).append(i)
-        elif j.chain not in ("root", "spine"):
+        elif j.chain not in ("root", "spine") and j.chain not in (getattr(rig, "fingers", None) or {}):
             fins.setdefault(j.chain, []).append(i)
     fin_segments = {}
     for chain, idx in fins.items():
@@ -101,6 +101,10 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
         if radius[k] == 0.0:
             radius[k] = max(radius) * 0.2
 
+    # A person's lower legs and feet (below the knees) belong to the legs.
+    humanoid_feet = None
+    if getattr(rig, "humanoid", False):
+        humanoid_feet = {c: v["knee"][2] for c, v in rig.legs.items() if not v.get("raised")}
     # Pass 2: raw weights per vertex.
     raw = []
     fin_counts = {c: 0 for c in fins}
@@ -120,6 +124,11 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             # thick, curved real legs around their straight bones.
             chain, v, dl = nl
             near = 1.0 - smoothstep(0.15 * bl, 0.3 * bl, dl)
+            if humanoid_feet is not None and chain in humanoid_feet:
+                # a person's heel is behind the line to the toes: anything
+                # below the knee belongs to the leg, however far off it
+                if p[2] <= humanoid_feet[chain]:
+                    near = 1.0
             wl = near * smoothstep(0.0, 0.12, v)
             # A side leg fades out at the midline: the left hind leg must not
             # move the right half of the back (a stocky body: the surface walk
@@ -173,6 +182,8 @@ def compute(mesh, rig, max_influences=4, min_weight=0.01, smooth_radius_bl=0.04)
             total = sum(out.values()) or 1.0
             faded.append({j: x / total for j, x in out.items()})
         raw = faded
+    if getattr(rig, "fingers", None):
+        raw = _finger_weights(raw, mesh, rig)
     out_j, out_w = [], []
     for w in raw:
         js, ws = _top(w, max_influences, min_weight)
@@ -328,6 +339,9 @@ def gradient(mesh, weights, body_length, rig=None):
                 if leg in rig.legs:
                     v = rig.legs[leg]
                     spans.append((M.dist(v["root"], v["knee"]) + M.dist(v["knee"], v["tip"])) / (body_length or 1.0))
+                elif leg in (getattr(rig, "fingers", None) or {}):
+                    a, b, c = rig.fingers[leg]["points"]
+                    spans.append((M.dist(a, b) + M.dist(b, c)) / (body_length or 1.0))
             if spans:
                 g /= max(1.0, LEG_REF / max(min(spans), 1e-9))
         if g > worst:
@@ -358,6 +372,52 @@ def _leg_path(rig, chain, idx):
 
 
 MIDLINE_FADE = 0.03  # side legs fade to nothing over this distance (BL) before the midline
+
+
+FINGER_RADIUS = 0.14   # a finger's skin is within this share of its length of its line
+
+
+def _finger_weights(raw, mesh, rig):
+    """Vertices along a finger move with its two bones (spec-humanoid): the
+    nearest finger line within FINGER_RADIUS of its length (fading out to
+    1.5 times that), past its root; the rest of the weight stays where it
+    was (the hand)."""
+    names = {j.name: i for i, j in enumerate(rig.joints)}
+    lines = []
+    for chain, f in rig.fingers.items():
+        a, b, c = f["points"]
+        la, lb = M.dist(a, b), M.dist(b, c)
+        if la + lb <= 1e-9:
+            continue
+        arm = {i for i, j in enumerate(rig.joints) if j.chain == f["arm"]}
+        lines.append((a, b, c, la, lb, names[f"{chain}_00"], names[f"{chain}_01"], arm))
+    out = []
+    for p, w in zip(mesh.positions, raw):
+        best = None
+        for a, b, c, la, lb, j0, j1, arm in lines:
+            if not any(j in arm for j in w):
+                continue        # only skin that the arm moves can belong to its fingers
+            t1, d1 = _segment_param(p, a, b)
+            t2, d2 = _segment_param(p, b, c)
+            if d1 <= d2:
+                t, d = t1 * la / (la + lb), d1
+            else:
+                t, d = (la + t2 * lb) / (la + lb), d2
+            r = FINGER_RADIUS * (la + lb)
+            wf = (1.0 - smoothstep(0.8 * r, 1.8 * r, d)) * smoothstep(0.0, 0.25, t)
+            if wf > 0.0 and (best is None or wf > best[0]):
+                best = (wf, t, la / (la + lb), j0, j1)
+        if best is None:
+            out.append(w)
+            continue
+        wf, t, mid, j0, j1 = best
+        # the middle joint blends over a little of each bone
+        k1 = smoothstep(mid - 0.12, mid + 0.12, t)
+        nw = {j: x * (1.0 - wf) for j, x in w.items()}
+        nw[j0] = nw.get(j0, 0.0) + wf * (1.0 - k1)
+        nw[j1] = nw.get(j1, 0.0) + wf * k1
+        out.append(nw)
+    return out
 
 
 def _near_body(p, path):

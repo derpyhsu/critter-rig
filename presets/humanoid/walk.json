@@ -9,11 +9,11 @@
   {
    "op": "gait",
    "cycles": 1,
-   "stride": 0.28,
+   "stride": 0.5,
    "lift": 0.06,
    "duty": 0.62,
    "bob": 0.012,
-   "crouch": 0.05,
+   "crouch": 0.12,
    "swing": 0.25,
    "follow": 0.2
   }

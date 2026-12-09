@@ -522,9 +522,10 @@ def lizard(name="lizard"):
     return Mesh(bld.positions, bld.triangles, name=name), out
 
 
-def person(name="person"):
+def person(name="person", fingers=False):
     """A person in a T-pose: 1.7 tall, facing -Y, arms straight out along X,
-    feet on the ground with the toes forward, a round head."""
+    feet on the ground with the toes forward, a round head. With fingers,
+    each hand gets a palm, four spread fingers and a thumb toward the front."""
     bld = _Builder()
     torso = [(0.0, 0.0, 0.92 + 0.5 * k / 10) for k in range(11)]
     _tube(bld, torso, [0.13 + 0.03 * math.sin(math.pi * k / 10) for k in range(11)], ring=14)
@@ -534,6 +535,15 @@ def person(name="person"):
     for side, sx in (("L", 1.0), ("R", -1.0)):
         arm = [(sx * 0.17, 0.0, 1.38), (sx * 0.45, 0.01, 1.38), (sx * 0.7, 0.0, 1.38), (sx * 0.86, 0.0, 1.38)]
         _limb(bld, _polyline(arm, 6), 0.045, 0.03)
+        if fingers:
+            _ellipsoid(bld, (sx * 0.9, 0.0, 1.38), (0.05, 0.05, 0.016), nu=12, nv=6)
+            for k, fy in enumerate((-0.06, -0.02, 0.02, 0.06)):
+                f = [(sx * 0.92, fy * 0.6, 1.38), (sx * 0.97, fy, 1.38), (sx * 1.02, fy * 1.1, 1.38)]
+                _limb(bld, _polyline(f, 4), 0.011, 0.008)
+                m[f"mk_finger_{side}{k + 1}_tip"] = f[-1]
+            th = [(sx * 0.89, -0.04, 1.38), (sx * 0.935, -0.085, 1.38), (sx * 0.975, -0.12, 1.38)]
+            _limb(bld, _polyline(th, 4), 0.012, 0.009)
+            m[f"mk_finger_{side}0_tip"] = th[-1]
         leg = [(sx * 0.09, 0.0, 0.92), (sx * 0.1, -0.01, 0.48), (sx * 0.1, 0.02, 0.08), (sx * 0.1, -0.16, 0.0)]
         _limb(bld, _polyline(leg[:3], 6), 0.065, 0.04)
         _limb(bld, _polyline([leg[2], (sx * 0.1, 0.02, 0.03), leg[3]], 3), 0.045, 0.03)
@@ -563,9 +573,10 @@ KINDS = {
     "dog": dog,
     "lizard": lizard,
     "person": person,
+    "person_hands": lambda: person(name="person_hands", fingers=True),
 }
 QUADRUPED_KINDS = ("dog", "lizard")
-HUMANOID_KINDS = ("person",)
+HUMANOID_KINDS = ("person", "person_hands")
 GENERIC_KINDS = ("slime", "mushroom", "plant", "octopus")
 
 

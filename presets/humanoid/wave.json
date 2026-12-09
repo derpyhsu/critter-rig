@@ -1,7 +1,7 @@
 {
  "$schema": "../../schema/motion.schema.json",
  "name": "wave",
- "description": "Waves hello with the right hand, the hand up by the head going side to side.",
+ "description": "Waves hello with the right hand, open, up by the head going side to side.",
  "fps": 30,
  "frames": 60,
  "tracks": [
@@ -82,6 +82,20 @@
    "return_at": [
     44,
     56
+   ]
+  },
+  {
+   "op": "grip",
+   "target": "fingers_R",
+   "angle": -25,
+   "at": [
+    0,
+    12
+   ],
+   "return": true,
+   "return_at": [
+    48,
+    60
    ]
   }
  ]

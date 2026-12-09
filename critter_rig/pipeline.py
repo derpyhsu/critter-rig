@@ -214,6 +214,7 @@ def build(mesh, markers, body_length, clips, th, fin_bones=1):
             # than in the straight-legged model, so it can breathe and sway
             # (after the anchor: what the clip asked of the root is unchanged)
             quadruped.soften_knees(ev, rig)
+            quadruped.relax_hands(ev, rig)
         if rig.legs:
             _, settled = legs.fit_body(ev, rig, body)
         if rig.generic:

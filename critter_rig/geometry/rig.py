@@ -60,6 +60,7 @@ class Rig:
         self.generic = False
         self.quadruped = False
         self.humanoid = False
+        self.fingers = {}
 
     def index(self, name):
         for i, j in enumerate(self.joints):
@@ -525,6 +526,33 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         chains[chain] = [k / n for k in range(n)]
         lengths[chain] = M.dist(a, b) / body_length
 
+    # Fingers (a person's hands, spec-humanoid): two bones each, root ->
+    # middle joint -> tip, hanging off the hand (the arm's last bone).
+    fingers = sorted({k[3:-5] for k in markers if k.startswith("mk_finger_") and k.endswith("_root")})
+    finger_info = {}
+    for chain in fingers:
+        side = chain[7]
+        arm = f"leg_{side}1"
+        if arm not in leg_info or f"mk_{chain}_tip" not in markers:
+            continue
+        pts = [markers[f"mk_{chain}_root"], markers.get(f"mk_{chain}_mid"), markers[f"mk_{chain}_tip"]]
+        if pts[1] is None:
+            pts[1] = M.lerp(pts[0], pts[2], 0.5)
+        if min(M.dist(a, b) for a, b in zip(pts, pts[1:])) < 1e-6:
+            continue
+        parent = max(i for i, j in enumerate(joints) if j.chain == arm)
+        total = M.dist(pts[0], pts[1]) + M.dist(pts[1], pts[2])
+        us = [0.0, M.dist(pts[0], pts[1]) / total]
+        for k in range(2):
+            rot = bone_frame(M.sub(pts[k + 1], pts[k]), up)
+            joints.append(Joint(f"{chain}_{k:02d}", parent, chain, us[k], pts[k], rot))
+            parent = len(joints) - 1
+        chains[chain] = us
+        lengths[chain] = total / body_length
+        finger_info[chain] = {"points": pts, "arm": arm}
+    if finger_info:
+        notes.append(f"{len(finger_info)} fingers of 2 bones each")
+
     # Limbs held up off the ground in the model (a crab's claws, a mantis's
     # raptorial legs) do not walk: they ride with
     # the body and stay out of the gait (spec-v0.2-legs §6.3).
@@ -681,6 +709,7 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     rig.generic = generic
     rig.quadruped = "mk_quadruped" in markers
     rig.humanoid = "mk_humanoid" in markers
+    rig.fingers = finger_info
     if leg_info:
         tips_z = [v["tip"][2] for v in leg_info.values()]
         rig.ground_z = markers["mk_ground"][2] if "mk_ground" in markers else min(tips_z)

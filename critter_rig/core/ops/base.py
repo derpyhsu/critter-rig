@@ -110,9 +110,10 @@ class Skeleton:
         self.heads = dict(heads or {})
         self.leg_parent = dict(leg_parent or {})
         self.bones = [BoneInfo("root", "root", 0.0, 0)]
-        # Fixed order: root, spine, then the other chains by name. Parents
-        # always come before children (fins hang off the spine).
-        for chain in sorted(chains, key=lambda c: (c != "spine", c)):
+        # Fixed order: root, spine, then the other chains by name, fingers
+        # last. Parents always come before children (fins hang off the
+        # spine, fingers off a hand).
+        for chain in sorted(chains, key=lambda c: (c != "spine", c.startswith("finger_"), c)):
             infos = []
             for i, u in enumerate(chains[chain]):
                 b = BoneInfo(f"{chain}_{i:02d}", chain, float(u), i)
@@ -126,6 +127,10 @@ class Skeleton:
             return [self.bones[0]]
         if target == "limbs":
             return [b for chain in sorted(self.chains) if chain.startswith("limb_")
+                    for b in self.chains[chain]]
+        if target in ("fingers", "fingers_L", "fingers_R"):
+            side = target[-1] if target != "fingers" else ""
+            return [b for chain in sorted(self.chains) if chain.startswith("finger_" + side)
                     for b in self.chains[chain]]
         if target == "fins":
             out = []

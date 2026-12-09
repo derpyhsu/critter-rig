@@ -180,7 +180,14 @@ def _base_color(g, mi):
 
 
 def load_obj(path):
-    positions, triangles = [], []
+    """OBJ positions and faces; with texture coordinates, a vertex is split
+    where its faces give it different ones (seams), and the material's
+    diffuse map (map_Kd, from the .mtl next to it) is kept when the model
+    uses one material."""
+    import os
+    positions, vts, triangles = [], [], []
+    keys, out_pos, out_uv = {}, [], []
+    mtllib, used = None, []
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             parts = line.split()
@@ -188,13 +195,64 @@ def load_obj(path):
                 continue
             if parts[0] == "v":
                 positions.append(tuple(float(c) for c in parts[1:4]))
+            elif parts[0] == "vt":
+                vts.append((float(parts[1]), float(parts[2]) if len(parts) > 2 else 0.0))
+            elif parts[0] == "mtllib" and len(parts) > 1:
+                mtllib = line.split(None, 1)[1].strip()
+            elif parts[0] == "usemtl" and len(parts) > 1:
+                used.append(line.split(None, 1)[1].strip())
             elif parts[0] == "f":
-                idx = [int(p.split("/")[0]) for p in parts[1:]]
-                idx = [i - 1 if i > 0 else len(positions) + i for i in idx]
+                idx = []
+                for p in parts[1:]:
+                    f_ = p.split("/")
+                    vi = int(f_[0])
+                    vi = vi - 1 if vi > 0 else len(positions) + vi
+                    ti = None
+                    if len(f_) > 1 and f_[1]:
+                        ti = int(f_[1])
+                        ti = ti - 1 if ti > 0 else len(vts) + ti
+                    key = (vi, ti)
+                    if key not in keys:
+                        keys[key] = len(out_pos)
+                        out_pos.append(positions[vi])
+                        # OBJ's v runs up the image, glTF's down
+                        out_uv.append((vts[ti][0], 1.0 - vts[ti][1]) if ti is not None else (0.0, 0.0))
+                    idx.append(keys[key])
                 for k in range(1, len(idx) - 1):
                     triangles.append((idx[0], idx[k], idx[k + 1]))
     name = path.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    return Mesh(positions, triangles, name=name)
+    has_uv = bool(vts) and all(t is not None for _, t in keys)
+    texture = None
+    if has_uv and mtllib and len(set(used)) <= 1:
+        texture = _obj_texture(os.path.join(os.path.dirname(path), mtllib), used[0] if used else None)
+    return Mesh(out_pos, triangles, out_uv if has_uv else None, texture, name=name)
+
+
+def _obj_texture(mtl_path, material):
+    """{"bytes", "mime"} of a material's diffuse map (map_Kd), or None."""
+    import os
+    try:
+        lines = open(mtl_path, encoding="utf-8", errors="replace").read().splitlines()
+    except OSError:
+        return None
+    current, found = None, None
+    for line in lines:
+        parts = line.split()
+        if not parts:
+            continue
+        if parts[0] == "newmtl":
+            current = line.split(None, 1)[1].strip()
+        elif parts[0] == "map_Kd" and (material is None or current == material) and found is None:
+            found = parts[-1]
+    if not found:
+        return None
+    img = os.path.join(os.path.dirname(mtl_path), found.replace("\\", "/"))
+    try:
+        data = open(img, "rb").read()
+    except OSError:
+        return None
+    mime = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if data[:2] == b"\xff\xd8" else None
+    return {"bytes": data, "mime": mime} if mime else None
 
 
 def load_model(path, up="auto"):

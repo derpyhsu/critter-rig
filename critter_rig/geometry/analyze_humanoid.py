@@ -53,6 +53,10 @@ HAND_SHARE = 0.3     # the hand (wrist to fingertips) is at most this share of t
 SPINE_POINTS = 9
 ELBOW_AT = 0.4       # the elbow, share of the way from the shoulder to the fingertips
 WRIST_AT = 0.76      # the wrist
+FINGER_GAP = 3.0     # finger pieces are apart when more than this many sample spacings lie between them
+FINGER_SAMPLES = 6000  # surface samples over each hand
+FINGER_SLICES = 24   # slices across the hand, wrist to fingertips
+FINGER_MIN = 0.2     # a finger runs at least this share of the hand on its own
 KNEE_AT = 0.5        # the knee, share of the way from the hip to the ankle
 TORSO_LO = 0.4      # the torso's width is measured from this share of the height up
 ARMPIT = 0.08        # the torso's width is measured this share of the height below the arms
@@ -137,6 +141,84 @@ def _cap_end(root, a, b, tip, share):
     if L > 1e-9 and end > share * L:
         b = M.lerp(tip, b, share * L / end)
     return b
+
+
+def _clusters(pts, gap):
+    """Groups of 2D points (y, z) closer than gap to one another (single link)."""
+    n = len(pts)
+    parent = list(range(n))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    cell = {}
+    for i, p in enumerate(pts):
+        cell.setdefault((int(p[0] // gap), int(p[1] // gap)), []).append(i)
+    for (cx, cy), idx in cell.items():
+        near = [j for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in cell.get((cx + dx, cy + dy), [])]
+        for i in idx:
+            for j in near:
+                if j > i and (pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2 <= gap * gap:
+                    parent[find(i)] = find(j)
+    out = {}
+    for i in range(n):
+        out.setdefault(find(i), []).append(i)
+    return list(out.values())
+
+
+def _fingers(pts, sg, wrist, tip, gap):
+    """[(root, middle joint, tip)] of the fingers of one hand, from surface
+    points past the wrist: the hand is cut across in slices from the
+    fingertips in; each slice falls apart into one piece per finger, and a
+    finger runs in until its piece joins the others (the palm). Fingers
+    shorter than FINGER_MIN of the hand are bumps, not fingers."""
+    hand = abs(tip[0] - wrist[0])
+    if hand < 1e-6 or len(pts) < 40:
+        return []
+    n = FINGER_SLICES
+    x0 = sg * wrist[0]
+    x1 = max(sg * q[0] for q in pts)
+    step = (x1 - x0) / n
+    tracks = []          # [{"pts": [(x, centroid)], "open": bool}]
+    many = False         # the hand has fallen apart into fingers
+    for k in range(n - 1, -1, -1):
+        lo, hi = x0 + k * step, x0 + (k + 1) * step
+        sl = [q for q in pts if lo <= sg * q[0] < hi]
+        if not sl:
+            continue
+        groups = _clusters([(q[1], q[2]) for q in sl], gap)
+        cents = [tuple(sum(sl[i][d] for i in g) / len(g) for d in range(3)) for g in groups if len(g) >= 3]
+        if len(cents) <= 1 and many:
+            break        # the palm: everything is one piece again
+        many = many or len(cents) >= 2
+        for c in cents:
+            best = None
+            for t in tracks:
+                if not t["open"]:
+                    continue
+                last = t["pts"][-1]
+                d = math.hypot(last[1] - c[1], last[2] - c[2])
+                if d < 2.5 * gap and (best is None or d < best[0]):
+                    best = (d, t)
+            if best is None:
+                tracks.append({"pts": [c], "open": True})
+            else:
+                best[1]["pts"].append(c)
+    out = []
+    for t in tracks:
+        line = t["pts"][::-1]                  # base -> tip
+        length = sum(M.dist(a, b) for a, b in zip(line, line[1:]))
+        if len(line) < 3 or length < FINGER_MIN * hand:
+            continue
+        tip_p = max(pts, key=lambda q: (sg * q[0] if abs(q[1] - line[-1][1]) < gap and abs(q[2] - line[-1][2]) < 2 * gap else -1e9))
+        out.append((line[0], line[len(line) // 2], tip_p))
+    if len(out) < 2:
+        return []        # one piece all along: a mitten or a fist, not fingers
+    # thumb first: front to back (-Y to +Y)
+    out.sort(key=lambda f: f[0][1])
+    return out[:5]
 
 
 def _no(k):
@@ -324,6 +406,26 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
             put(f"mk_{c}_{part}", leg[part])
         if c.endswith("1"):
             put(f"mk_{c}_held", leg["tip"])
+    # Fingers: past the wrist, the hand splits into separate fingers.
+    n_fingers = {}
+    cpos = [fix((q[0] - mid_x, q[1], q[2] - ground)) for q in (to_c(p) for p in mesh.positions)]
+    for side, sg in (("L", 1.0), ("R", -1.0)):
+        arm = found[f"leg_{side}1"]
+        cut = sg * arm["ankle"][0] - 0.02 * height
+        tris = [t for t in mesh.triangles if all(sg * cpos[i][0] > cut for i in t)]
+        if not tris:
+            continue
+        from .mesh import Mesh as _Mesh
+        hand = _Mesh(cpos, tris)
+        area = sum(M.norm(M.cross(M.sub(cpos[b], cpos[a]), M.sub(cpos[c], cpos[a]))) * 0.5 for a, b, c in tris)
+        hp = sample_surface(hand, FINGER_SAMPLES)
+        spacing = math.sqrt(area / FINGER_SAMPLES)
+        fingers = _fingers(hp, sg, arm["ankle"], arm["tip"], FINGER_GAP * spacing)
+        n_fingers[side] = len(fingers)
+        for k, (root_f, mid_f, tip_f) in enumerate(fingers, start=1):
+            put(f"mk_finger_{side}{k}_root", root_f)
+            put(f"mk_finger_{side}{k}_mid", mid_f)
+            put(f"mk_finger_{side}{k}_tip", tip_f)
 
     # Body line: from the top of the head down the middle of the body to the hips.
     hips = M.scale(M.add(found["leg_L2"]["root"], found["leg_R2"]["root"]), 0.5)
@@ -356,6 +458,8 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     put("mk_up", M.add(shoulders, (0.0, 0.5 * height, 0.0)))
     put("mk_ground", (0.0, 0.0, 0.0), 1.0)
     put("mk_humanoid", sp[0], 1.0)
+    if n_fingers.get("L") or n_fingers.get("R"):
+        notes.append(f"fingers: {n_fingers.get('L', 0)} on the left hand, {n_fingers.get('R', 0)} on the right")
     notes.append(f"height {height:.3f}, arm span {span:.3f}, crotch at {crotch / height:.2f} of the height"
                  + ("; turned round (the toes point to +Y in the file)" if flip else ""))
     an = Analysis({k: list(v) for k, v in frame.items()}, markers, G._length(line), notes,
