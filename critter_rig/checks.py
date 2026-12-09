@@ -35,14 +35,14 @@ def root_policy(ev, th):
         # four-legged: the root also carries the body still while the head
         # moves (quadruped.anchor_body); judge what the clip asked of it
         d, lift = ev.root_asked[last], 0.0
-    z0 = 0.0
+    start = (0.0, 0.0, 0.0)
     if ev.clip.get("loop"):
         # a loop only has to meet its own start: a run that crouches the whole
-        # way round (gait crouch) is still in place
+        # way round (gait crouch) or rocks its body (gait flex) is still in place
         d0 = ev.root_asked[0] if getattr(ev, "root_asked", None) else ev.delta(0, "root")
         lift0 = 0.0 if getattr(ev, "root_asked", None) else (getattr(ev, "settled", None) or [0.0])[0]
-        z0 = d0.loc[2] - lift0
-    off = M.norm((d.loc[0], d.loc[1], d.loc[2] - lift - z0))
+        start = (d0.loc[0], d0.loc[1], d0.loc[2] - lift0)
+    off = M.norm((d.loc[0] - start[0], d.loc[1] - start[1], d.loc[2] - lift - start[2]))
     rot = math.degrees(M.quat_angle_between(_q(d), M.QUAT_IDENTITY))
     sc = max(abs(s - 1.0) for s in d.scale)
     if ev.clip["root_policy"] == "free":

@@ -579,8 +579,15 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
     for a, b in zip(spine_j, spine_j[1:] + [None]):
         far = b.pos if b is not None else point_at(line, 1.0)
         body_frames[a.name] = (a.rot, M.dist(a.pos, far) / body_length)
+    heads = {j.name: M.scale(j.pos, 1.0 / body_length) for j in spine_j}
+    leg_parent = {}
+    for c in leg_info:
+        first = next((j for j in joints if j.chain == c), None)
+        if first is not None and first.parent is not None and joints[first.parent].chain == "spine":
+            leg_parent[c] = joints[first.parent].name
     skeleton = Skeleton(chains, lengths, feet, reach,
-                        raised={c for c, v in leg_info.items() if v.get("raised")}, frames=body_frames)
+                        raised={c for c, v in leg_info.items() if v.get("raised")}, frames=body_frames,
+                        heads=heads, leg_parent=leg_parent)
     # Joint order must match the skeleton's bone order so names, indices and
     # glTF joints line up.
     assert [j.name for j in joints] == [b.name for b in skeleton.bones]

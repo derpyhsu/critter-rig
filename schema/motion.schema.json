@@ -548,6 +548,13 @@
                 "description": "Lower the body this share of its standing height while it walks, so legs that stand straight (most four-legged models) can reach further and take a longer stride; 0 keeps the standing height (insects, spiders).",
                 "default": 0
               },
+              "flex": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 40,
+                "description": "Four-legged gallop: how far (degrees, over the whole back) the back arches and stretches once per stride, most arched just before the hind feet land and straightest after they push off; the shoulders and hips draw together and apart, so the legs reach further. 0: the back stays still.",
+                "default": 0
+              },
               "bob": {
                 "type": "number",
                 "minimum": 0,

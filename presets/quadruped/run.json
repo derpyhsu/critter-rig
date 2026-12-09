@@ -1,7 +1,7 @@
 {
  "$schema": "../../schema/motion.schema.json",
  "name": "run",
- "description": "Gallops forward in place, body low: the hind feet reach past the fore feet on the outside; the tail swings up and down.",
+ "description": "Gallops forward in place: the back arches as the hind feet swing forward under the body and stretches as they push off, body low; the hind feet pass the fore feet on the outside; the tail streams out behind.",
  "fps": 30,
  "frames": 20,
  "loop": true,
@@ -14,7 +14,8 @@
    "lift": 0.12,
    "duty": 0.5,
    "bob": 0.03,
-   "crouch": 0.15
+   "crouch": 0.15,
+   "flex": 35
   },
   {
    "op": "wave",

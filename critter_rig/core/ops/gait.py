@@ -34,6 +34,9 @@ WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many 
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
 SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to two
 STRAIGHTEN_MAX = 15   # straighten a curled scan by at most this many degrees per joint
+FLEX_PEAK = -0.03   # cycle position (0 = first hind footfall) of the most arched back
+FLEX_STEPS = (1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.0)   # shares of the asked bend tried in turn
+FIT_SAMPLES = 24    # cycle positions checked per leg when fitting a stride to a bending back
 GALLOP_WIDE = 0.15  # galloping, the hind feet land this share of the stride wider, outside the fore feet
 LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
@@ -66,6 +69,11 @@ PARAMS = [
             doc="Lower the body this share of its standing height while it walks, so legs that "
                 "stand straight (most four-legged models) can reach further and take a longer "
                 "stride; 0 keeps the standing height (insects, spiders)."),
+    P.Param("flex", "number", default=0, minimum=0, maximum=40,
+            doc="Four-legged gallop: how far (degrees, over the whole back) the back arches and "
+                "stretches once per stride, most arched just before the hind feet land and "
+                "straightest after they push off; the shoulders and hips draw together and apart, "
+                "so the legs reach further. 0: the back stays still."),
     P.Param("bob", "number", default=0.01, minimum=0, maximum=0.2,
             doc="Body dips this much (BL) as each group of feet takes the weight."),
     P.Param("sway", "number", default=0.03, minimum=0, maximum=0.2,
@@ -149,6 +157,190 @@ def fitted_stride(skeleton, chains, direction, stride, drop=0.0):
         room = _margin(p, u, r_min, r_max) + _margin(p, M.scale(u, -1.0), r_min, r_max)
         best = min(best, 0.95 * room)
     return max(0.0, best)
+
+
+def gallop_wide(skeleton, chain, stride, drop):
+    """How far (BL, creature space) a galloping hind foot lands out to the
+    side, past the fore foot: GALLOP_WIDE of the stride, no wider than the
+    leg has room for (a lizard's legs already sprawl)."""
+    foot = skeleton.feet.get(chain)
+    if foot is None or abs(foot[0]) < 1e-6 or chain not in skeleton.reach or chain[5:] != "2":
+        return (0.0, 0.0, 0.0)
+    out_u = (math.copysign(1.0, foot[0]), 0.0, 0.0)
+    _, length, folded = skeleton.reach[chain]
+    room = _margin(_foot_rel(skeleton, chain, drop), out_u, FOLD_SAFETY * folded, REACH_SAFETY * length)
+    return M.scale(out_u, min(GALLOP_WIDE * stride, 0.3 * room))
+
+
+def flex_bones(skeleton):
+    """[(body bone, share of the bend)] between the bone the front legs hang
+    from and the one the hind legs hang from, more towards the hips (the
+    lumbar back bends most). [] when the body has no such stretch."""
+    lp = skeleton.leg_parent
+    front = lp.get("leg_L1") or lp.get("leg_R1")
+    hind = lp.get("leg_L2") or lp.get("leg_R2")
+    spine = [b.name for b in skeleton.chains.get("spine", [])]
+    if front not in spine or hind not in spine:
+        return []
+    i, j = spine.index(front), spine.index(hind)
+    names = [n for n in spine[i + 1:j + 1] if n in skeleton.frames and n in skeleton.heads]
+    if not names:
+        return []
+    w = list(range(1, len(names) + 1))
+    return [(n, k / sum(w)) for n, k in zip(names, w)]
+
+
+def _bend(skeleton, bones, angle, point):
+    """Where point (BL, creature space) goes when each bone pitches by
+    angle x its share about its own start, the body in front held still."""
+    for name, w in reversed(bones):                 # far bones first: rest axes stay valid
+        axis = M.mat3_column(skeleton.frames[name][0], 0)
+        rot = M.quat_to_mat3(M.quat_axis_angle(axis, math.radians(angle * w)))
+        h = skeleton.heads[name]
+        point = M.add(h, M.mat3_vec(rot, M.sub(point, h)))
+    return point
+
+
+def _arch_sign(skeleton, bones):
+    """+1 or -1: the pitch that arches the back (the hips go down)."""
+    hind = skeleton.reach.get("leg_L2") or skeleton.reach.get("leg_R2")
+    if hind is None:
+        return 1.0
+    return -1.0 if _bend(skeleton, bones, 1.0, hind[0])[2] > hind[0][2] else 1.0
+
+
+def flex_pose(skeleton, flex, c):
+    """For the back bent at cycle position c: ({bone: pitch}, root shift,
+    {leg chain: how far its root moved}), all BL / degrees."""
+    bones = flex_bones(skeleton)
+    if not bones or not flex:
+        return {}, (0.0, 0.0, 0.0), {}
+    angle = _arch_sign(skeleton, bones) * flex * math.cos(2.0 * math.pi * (c - FLEX_PEAK))
+    lp = skeleton.leg_parent
+    names = {n for n, _ in bones}
+    hips = {}
+    for chain, (root, _, _) in skeleton.reach.items():
+        if lp.get(chain) in names:
+            hips[chain] = M.sub(_bend(skeleton, bones, angle, root), root)
+    # The body slides back by half the hips' travel: shoulders and hips draw
+    # together from both ends, as a running dog's do.
+    # The body also rises by half the hips' drop: it pivots about its middle,
+    # and the belly of an arched back stays off the ground.
+    n = len(hips) or 1
+    shift = (0.0, -0.5 * sum(v[1] for v in hips.values()) / n, -0.5 * sum(v[2] for v in hips.values()) / n)
+    moved = {c: M.add(shift, hips.get(c, (0.0, 0.0, 0.0))) for c in skeleton.reach}
+    bends = {n: angle * w for n, w in bones}
+    # The tail keeps its line instead of swinging down into the ground with
+    # the hips: the bone after the last bent one turns back by the whole bend.
+    spine = [b.name for b in skeleton.chains.get("spine", [])]
+    k = spine.index(bones[-1][0]) + 1
+    if k < len(spine):
+        bends[spine[k]] = -angle
+    return bends, shift, moved
+
+
+def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
+    """Stride and per-leg step centers for a bending back, found by checking
+    each leg at FIT_SAMPLES points of its cycle (its root moves as the back
+    bends): the longest stride up to the one asked that every leg can reach."""
+    u = _MOVE[d]
+    duty, flex = p.get("duty", 0.65), p.get("flex", 0)
+    pattern = p.get("pattern", "auto")
+    cache = skeleton.__dict__.setdefault("_flex_fit", {})
+    key = (d, stride, drop, duty, flex, p.get("lift", 0.06), pattern)
+    if key in cache:
+        return cache[key]
+    xs = [i / FIT_SAMPLES for i in range(FIT_SAMPLES)]
+    moved_at = {}
+    def leg_shift(chain, s):
+        root, length, folded = skeleton.reach[chain]
+        r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
+        lift = min(p.get("lift", 0.06), LIFT_SHARE * length)
+        ph = phase_of(chain, pattern, n_pairs)
+        base = _foot_rel(skeleton, chain, drop)
+        pts = []
+        for x in xs:
+            along, h = step(x, duty)
+            c = (x - ph + phase_of("leg_L2", pattern, n_pairs)) % 1.0
+            # the nearest sampled body pose
+            cx = xs[int(round(c * FIT_SAMPLES)) % FIT_SAMPLES]
+            o = moved_at[cx].get(chain, (0.0, 0.0, 0.0))
+            pts.append((M.add(M.sub(base, o), (0.0, 0.0, lift * h)), along))
+        if resolve_pattern(pattern, n_pairs) == "gallop":
+            wide = gallop_wide(skeleton, chain, s, drop)
+            pts = [(M.add(q, wide), along) for q, along in pts]
+        best = None
+        n = 60
+        for k in range(n + 1):
+            sh = (k / n - 0.5) * 2.0 * length
+            ok = True
+            for q, along in pts:
+                r = M.norm(M.add(q, M.scale(u, along * s + sh)))
+                if r > r_max or r < r_min:
+                    ok = False
+                    break
+            if ok and (best is None or abs(sh) < abs(best)):
+                best = sh
+        return best
+    def shifts(s):
+        out = {}
+        for c in legs:
+            if c not in skeleton.reach or c not in skeleton.feet:
+                out[c] = 0.0
+                continue
+            sh = leg_shift(c, s)
+            if sh is None:
+                return None
+            out[c] = sh
+        return out
+    plain = fitted_stride(skeleton, legs, d, stride, drop)
+    # The bend too is cut down until the legs can keep up with it: a stocky
+    # pig cannot arch as far as a wolf. A bend that leaves a shorter stride
+    # than the straight back would is not worth it either.
+    for k in FLEX_STEPS:
+        fl = flex * k
+        if fl <= 0.0:
+            break
+        # (the body's bob too: at the edge of reach it is not small)
+        pat = resolve_pattern(pattern, n_pairs)
+        kb = 2 if pat in ("alternating_tetrapod", "walk4") else 1
+        for x in xs:
+            bob = p.get("bob", 0.01) * 0.5 * (1.0 - math.cos(2.0 * math.pi * kb * x))
+            moved_at[x] = {c: M.add(o, (0.0, 0.0, -bob)) for c, o in flex_pose(skeleton, fl, x)[2].items()}
+        got = shifts(stride)
+        if got is not None:
+            cache[key] = (stride, got, fl)
+            return cache[key]
+        if shifts(plain) is None:
+            continue
+        lo, hi, lo_sh = plain, stride, shifts(plain)
+        for _ in range(12):
+            mid = 0.5 * (lo + hi)
+            sh = shifts(mid)
+            if sh is None:
+                hi = mid
+            else:
+                lo, lo_sh = mid, sh
+        cache[key] = (lo, lo_sh, fl)
+        return cache[key]
+    cache[key] = (plain, {c: step_center(skeleton, c, u, plain, drop) for c in legs}, 0.0)
+    return cache[key]
+
+
+def fit(skeleton, p):
+    """(stride, {leg: step center}, body drop, back bend) for a gait track."""
+    legs = walking(skeleton)
+    d = p.get("direction", "forward")
+    drop = crouch_drop(skeleton, legs, p.get("crouch", 0))
+    stride = p.get("stride", 0.25)
+    if d not in _MOVE or not legs:
+        return stride, {}, drop, 0.0
+    n_pairs = max(int(c[5:]) for c in legs)
+    if p.get("flex") and n_pairs == 2 and flex_bones(skeleton):
+        s, sh, fl = _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs)
+        return s, sh, drop, fl
+    s = fitted_stride(skeleton, legs, d, stride, drop)
+    return s, {c: step_center(skeleton, c, _MOVE[d], s, drop) for c in legs}, drop, 0.0
 
 
 def fitted_turn(skeleton, chains, turn_deg, duty):
@@ -291,8 +483,7 @@ def travel_speed(p, fps, frames, skeleton=None):
     if d in _MOVE:
         stride = p.get("stride", 0.25)
         if skeleton is not None:
-            legs = walking(skeleton)
-            stride = fitted_stride(skeleton, legs, d, stride, crouch_drop(skeleton, legs, p.get("crouch", 0)))
+            stride = fit(skeleton, p)[0]
         return stride / p.get("duty", 0.65) * per_cycle, 0.0
     sign = 1.0 if d == "turn_left" else -1.0
     turn = p.get("turn_deg", 30)
@@ -327,8 +518,7 @@ def evaluate(ctx, p, frame):
             h = min(0.5, 0.5 / p["cycles"])
             g = curves.smoothstep(0.0, h, t) * (1.0 - curves.smoothstep(1.0 - h, 1.0, t))
     progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
-    drop = crouch_drop(ctx.skeleton, every, p.get("crouch", 0))
-    stride = fitted_stride(ctx.skeleton, every, d, p["stride"], drop)
+    stride, centers, drop, flex = fit(ctx.skeleton, p)
     turn = fitted_turn(ctx.skeleton, every, p["turn_deg"], p["duty"]) if d not in _MOVE else p["turn_deg"]
     out = {}
     for chain in legs:
@@ -341,7 +531,7 @@ def evaluate(ctx, p, frame):
             lift = min(lift, LIFT_SHARE * ctx.skeleton.reach[chain][1])
         up = (0.0, 0.0, lift * h * g)
         if d in _MOVE:
-            shift = step_center(ctx.skeleton, chain, _MOVE[d], stride, drop)
+            shift = centers.get(chain, 0.0)
             slide = (along * stride + shift) * g
             if free:
                 slide += progress * stride / p["duty"]
@@ -361,19 +551,25 @@ def evaluate(ctx, p, frame):
             # A galloping dog's hind feet reach past the fore feet on the
             # outside instead of striking them.
             foot = ctx.skeleton.feet.get(chain)
-            if foot is not None and abs(foot[0]) > 1e-6 and chain in ctx.skeleton.reach:
-                # no wider than the leg has room for (a lizard's legs already sprawl)
-                out_u = (math.copysign(1.0, foot[0]), 0.0, 0.0)
-                _, length, folded = ctx.skeleton.reach[chain]
-                room = _margin(_foot_rel(ctx.skeleton, chain, drop), out_u,
-                               FOLD_SAFETY * folded, REACH_SAFETY * length)
-                wide = min(GALLOP_WIDE * stride, 0.3 * room)
-                move = M.add(move, M.scale(out_u, wide * g))
+            if foot is not None:
+                move = M.add(move, M.scale(gallop_wide(ctx.skeleton, chain, stride, drop), g))
         out["foot:" + chain] = M.add(move, up)
     root = None
     if drop > 0.0:
         root = Delta()
         root.loc[2] = -drop * g
+    if flex and d in _MOVE and n_pairs == 2:
+        # the back arches and stretches once a stride (first hind footfall at 0)
+        c = p["cycles"] * t + phase_of("leg_L2", p["pattern"], n_pairs)
+        bends, shift_b, _ = flex_pose(ctx.skeleton, flex * g, c)
+        for name, a in bends.items():
+            bd = out.get(name) or Delta()
+            bd.rot[0] += a
+            out[name] = bd
+        if bends:
+            root = root or Delta()
+            for i in range(3):
+                root.loc[i] += shift_b[i]
     if free:
         root = root or Delta()
         if d in _MOVE:
