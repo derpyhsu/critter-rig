@@ -685,7 +685,9 @@ def travel(ev):
         # walks only in part of the clip: move the object only then
         out["frames"] = list(tracks[0]["at"])
     asked = tracks[0].get("stride", 0.25)
-    used = gait.fitted_stride(ev.skeleton, gait.walking(ev.skeleton), direction, asked)
+    legs = gait.walking(ev.skeleton)
+    used = gait.fitted_stride(ev.skeleton, legs, direction, asked,
+                              gait.crouch_drop(ev.skeleton, legs, tracks[0].get("crouch", 0)))
     if used < asked - 1e-9:
         out["stride_fitted"] = f"{asked} -> {used:.3f} BL (the legs cannot reach further)"
     return out

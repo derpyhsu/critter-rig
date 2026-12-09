@@ -541,6 +541,13 @@
                 "description": "Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5.",
                 "default": 0.65
               },
+              "crouch": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.4,
+                "description": "Lower the body this share of its standing height while it walks, so legs that stand straight (most four-legged models) can reach further and take a longer stride; 0 keeps the standing height (insects, spiders).",
+                "default": 0
+              },
               "bob": {
                 "type": "number",
                 "minimum": 0,

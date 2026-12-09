@@ -34,6 +34,7 @@ WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many 
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
 SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to two
 STRAIGHTEN_MAX = 15   # straighten a curled scan by at most this many degrees per joint
+GALLOP_WIDE = 0.15  # galloping, the hind feet land this share of the stride wider, outside the fore feet
 LIFT_SHARE = 0.35   # a step lifts a foot at most this share of its leg's length
 DIRECTIONS = ("forward", "back", "left", "right", "turn_left", "turn_right")
 _MOVE = {"forward": (0.0, -1.0, 0.0), "back": (0.0, 1.0, 0.0),
@@ -61,6 +62,10 @@ PARAMS = [
             doc="How high a foot lifts at the middle of its swing, BL."),
     P.Param("duty", "number", default=0.65, minimum=0.5, maximum=0.95,
             doc="Part of the cycle a foot is on the ground. Walk ~0.65, run ~0.5."),
+    P.Param("crouch", "number", default=0, minimum=0, maximum=0.4,
+            doc="Lower the body this share of its standing height while it walks, so legs that "
+                "stand straight (most four-legged models) can reach further and take a longer "
+                "stride; 0 keeps the standing height (insects, spiders)."),
     P.Param("bob", "number", default=0.01, minimum=0, maximum=0.2,
             doc="Body dips this much (BL) as each group of feet takes the weight."),
     P.Param("sway", "number", default=0.03, minimum=0, maximum=0.2,
@@ -92,7 +97,24 @@ def _margin(p, u, r_min, r_max):
     return out
 
 
-def step_center(skeleton, chain, u, stride):
+def crouch_drop(skeleton, chains, crouch):
+    """How far (BL) the body sinks for a crouch: that share of the mean
+    height of the leg roots above their feet."""
+    if not crouch:
+        return 0.0
+    hs = [skeleton.reach[c][0][2] - skeleton.feet[c][2] for c in chains
+          if c in skeleton.reach and c in skeleton.feet]
+    return crouch * sum(hs) / len(hs) if hs else 0.0
+
+
+def _foot_rel(skeleton, chain, drop):
+    """The foot relative to its leg root once the body has sunk by drop."""
+    root = skeleton.reach[chain][0]
+    p = M.sub(skeleton.feet[chain], root)
+    return (p[0], p[1], p[2] + drop)
+
+
+def step_center(skeleton, chain, u, stride, drop=0.0):
     """Where along u (BL) to center this leg's step so both ends are within
     reach. A leg standing stretched forward steps back from where it stands;
     the stride stays the same, so every foot slides at the body's speed.
@@ -100,7 +122,7 @@ def step_center(skeleton, chain, u, stride):
     if chain not in skeleton.reach or chain not in skeleton.feet:
         return 0.0
     root, length, folded = skeleton.reach[chain]
-    p = M.sub(skeleton.feet[chain], root)
+    p = _foot_rel(skeleton, chain, drop)
     r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
     fwd = _margin(p, u, r_min, r_max)
     back = _margin(p, M.scale(u, -1.0), r_min, r_max)
@@ -110,7 +132,7 @@ def step_center(skeleton, chain, u, stride):
     return min(max(0.0, lo), hi)
 
 
-def fitted_stride(skeleton, chains, direction, stride):
+def fitted_stride(skeleton, chains, direction, stride, drop=0.0):
     """The stride, shortened if some leg cannot take it: short or straight
     legs (a beetle's) cannot step as far as a spider's. Every leg takes the
     same stride, so the body still moves at one speed. Turns are not fitted."""
@@ -122,7 +144,7 @@ def fitted_stride(skeleton, chains, direction, stride):
         if c not in skeleton.reach or c not in skeleton.feet:
             continue
         root, length, folded = skeleton.reach[c]
-        p = M.sub(skeleton.feet[c], root)
+        p = _foot_rel(skeleton, c, drop)
         r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
         room = _margin(p, u, r_min, r_max) + _margin(p, M.scale(u, -1.0), r_min, r_max)
         best = min(best, 0.95 * room)
@@ -269,7 +291,8 @@ def travel_speed(p, fps, frames, skeleton=None):
     if d in _MOVE:
         stride = p.get("stride", 0.25)
         if skeleton is not None:
-            stride = fitted_stride(skeleton, walking(skeleton), d, stride)
+            legs = walking(skeleton)
+            stride = fitted_stride(skeleton, legs, d, stride, crouch_drop(skeleton, legs, p.get("crouch", 0)))
         return stride / p.get("duty", 0.65) * per_cycle, 0.0
     sign = 1.0 if d == "turn_left" else -1.0
     turn = p.get("turn_deg", 30)
@@ -304,7 +327,8 @@ def evaluate(ctx, p, frame):
             h = min(0.5, 0.5 / p["cycles"])
             g = curves.smoothstep(0.0, h, t) * (1.0 - curves.smoothstep(1.0 - h, 1.0, t))
     progress = p["cycles"] * t           # cycles done so far: how far a free root has gone
-    stride = fitted_stride(ctx.skeleton, every, d, p["stride"])
+    drop = crouch_drop(ctx.skeleton, every, p.get("crouch", 0))
+    stride = fitted_stride(ctx.skeleton, every, d, p["stride"], drop)
     turn = fitted_turn(ctx.skeleton, every, p["turn_deg"], p["duty"]) if d not in _MOVE else p["turn_deg"]
     out = {}
     for chain in legs:
@@ -317,7 +341,7 @@ def evaluate(ctx, p, frame):
             lift = min(lift, LIFT_SHARE * ctx.skeleton.reach[chain][1])
         up = (0.0, 0.0, lift * h * g)
         if d in _MOVE:
-            shift = step_center(ctx.skeleton, chain, _MOVE[d], stride)
+            shift = step_center(ctx.skeleton, chain, _MOVE[d], stride, drop)
             slide = (along * stride + shift) * g
             if free:
                 slide += progress * stride / p["duty"]
@@ -332,15 +356,32 @@ def evaluate(ctx, p, frame):
                 a += sign * math.radians(turn) * progress
             moved = M.mat3_vec(M.rot_z(a), (foot[0], foot[1], 0.0))
             move = (moved[0] - foot[0], moved[1] - foot[1], 0.0)
+        if (d in _MOVE and n_pairs == 2 and chain[5:] == "2"
+                and resolve_pattern(p["pattern"], n_pairs) == "gallop"):
+            # A galloping dog's hind feet reach past the fore feet on the
+            # outside instead of striking them.
+            foot = ctx.skeleton.feet.get(chain)
+            if foot is not None and abs(foot[0]) > 1e-6 and chain in ctx.skeleton.reach:
+                # no wider than the leg has room for (a lizard's legs already sprawl)
+                out_u = (math.copysign(1.0, foot[0]), 0.0, 0.0)
+                _, length, folded = ctx.skeleton.reach[chain]
+                room = _margin(_foot_rel(ctx.skeleton, chain, drop), out_u,
+                               FOLD_SAFETY * folded, REACH_SAFETY * length)
+                wide = min(GALLOP_WIDE * stride, 0.3 * room)
+                move = M.add(move, M.scale(out_u, wide * g))
         out["foot:" + chain] = M.add(move, up)
     root = None
-    if free:
+    if drop > 0.0:
         root = Delta()
+        root.loc[2] = -drop * g
+    if free:
+        root = root or Delta()
         if d in _MOVE:
             for i in range(3):
-                root.loc[i] = _MOVE[d][i] * progress * stride / p["duty"]
+                root.loc[i] += _MOVE[d][i] * progress * stride / p["duty"]
         else:
             root.rot[2] = (1.0 if d == "turn_left" else -1.0) * turn * progress
+    if root is not None:
         out["root"] = root
     many = n_pairs > MYRIAPOD_PAIRS and resolve_pattern(p["pattern"], n_pairs) == "metachronal"
     if many and d in _MOVE:
@@ -357,6 +398,6 @@ def evaluate(ctx, p, frame):
         k = (2 if pat in ("alternating_tetrapod", "walk4") else 1 if pat == "gallop"
              else min(n_pairs, WAVE_PAIRS) if n_pairs > MYRIAPOD_PAIRS else n_pairs)
         r = root or Delta()
-        r.loc[2] = -p["bob"] * g * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
+        r.loc[2] += -p["bob"] * g * 0.5 * (1.0 - math.cos(2.0 * math.pi * k * p["cycles"] * t))
         out["root"] = r
     return out

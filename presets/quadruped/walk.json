@@ -13,7 +13,8 @@
    "stride": 0.25,
    "lift": 0.06,
    "duty": 0.72,
-   "bob": 0.01
+   "bob": 0.01,
+   "crouch": 0.08
   },
   {
    "op": "wave",
