@@ -182,6 +182,11 @@ def plant(ev, rig):
                     target = _to_root(root, M.add(target_w, M.scale((lx, ly, lz), bl)))
                 target = M.lerp(target, carried, w) if w < 1.0 else carried
                 target_w = _to_world(root, target)
+                if target_w[2] < rig.ground_z:
+                    # A foot carried by the body never goes through the floor
+                    # when the body bobs down: it touches down instead.
+                    target_w = (target_w[0], target_w[1], rig.ground_z)
+                    target = _to_root(root, target_w)
             k, lean = (ev.knees[f] if f < len(ev.knees) else {}).get(chain, (0.0, 0.0))
             if k > 0.0:
                 # Turn the knee from its rest side toward the belly, leaning

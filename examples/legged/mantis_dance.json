@@ -1,0 +1,634 @@
+{
+ "$schema": "../../schema/motion.schema.json",
+ "name": "mantis_dance",
+ "description": "輕盈地跳舞，隨著音樂搖擺：身體每拍輕輕彈、兩小節左右擺，頭跟身體反方向轉、在第 2、4 拍點頭，兩隻鐮刀手輪流隨拍子舉起，腹部在反拍彈一下，中腳後腳輪流輕點地。",
+ "fps": 30,
+ "frames": 120,
+ "loop": true,
+ "tracks": [
+  {
+   "op": "body_bob",
+   "height": 0.02,
+   "cycles": 8
+  },
+  {
+   "op": "body_bob",
+   "height": 0,
+   "sway_deg": 6,
+   "pitch_deg": 2,
+   "cycles": 2
+  },
+  {
+   "op": "translate",
+   "dir": "left",
+   "amount": 0.03,
+   "curve": "ease_in_out",
+   "at": [
+    0,
+    30
+   ],
+   "return": true
+  },
+  {
+   "op": "rotate",
+   "axis": "yaw",
+   "angle": 8,
+   "curve": "ease_in_out",
+   "at": [
+    0,
+    30
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "yaw",
+   "angle": -18,
+   "curve": "ease_in_out",
+   "at": [
+    0,
+    30
+   ],
+   "return": true
+  },
+  {
+   "op": "translate",
+   "dir": "right",
+   "amount": 0.03,
+   "curve": "ease_in_out",
+   "at": [
+    30,
+    60
+   ],
+   "return": true
+  },
+  {
+   "op": "rotate",
+   "axis": "yaw",
+   "angle": -8,
+   "curve": "ease_in_out",
+   "at": [
+    30,
+    60
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "yaw",
+   "angle": 18,
+   "curve": "ease_in_out",
+   "at": [
+    30,
+    60
+   ],
+   "return": true
+  },
+  {
+   "op": "translate",
+   "dir": "left",
+   "amount": 0.03,
+   "curve": "ease_in_out",
+   "at": [
+    60,
+    90
+   ],
+   "return": true
+  },
+  {
+   "op": "rotate",
+   "axis": "yaw",
+   "angle": 8,
+   "curve": "ease_in_out",
+   "at": [
+    60,
+    90
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "yaw",
+   "angle": -18,
+   "curve": "ease_in_out",
+   "at": [
+    60,
+    90
+   ],
+   "return": true
+  },
+  {
+   "op": "translate",
+   "dir": "right",
+   "amount": 0.03,
+   "curve": "ease_in_out",
+   "at": [
+    90,
+    120
+   ],
+   "return": true
+  },
+  {
+   "op": "rotate",
+   "axis": "yaw",
+   "angle": -8,
+   "curve": "ease_in_out",
+   "at": [
+    90,
+    120
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "yaw",
+   "angle": 18,
+   "curve": "ease_in_out",
+   "at": [
+    90,
+    120
+   ],
+   "return": true
+  },
+  {
+   "op": "look",
+   "axis": "pitch",
+   "angle": 8,
+   "curve": "ease_out",
+   "at": [
+    15,
+    22
+   ],
+   "return": true,
+   "return_at": [
+    22,
+    30
+   ]
+  },
+  {
+   "op": "look",
+   "axis": "pitch",
+   "angle": 8,
+   "curve": "ease_out",
+   "at": [
+    45,
+    52
+   ],
+   "return": true,
+   "return_at": [
+    52,
+    60
+   ]
+  },
+  {
+   "op": "look",
+   "axis": "pitch",
+   "angle": 8,
+   "curve": "ease_out",
+   "at": [
+    75,
+    82
+   ],
+   "return": true,
+   "return_at": [
+    82,
+    90
+   ]
+  },
+  {
+   "op": "look",
+   "axis": "pitch",
+   "angle": 8,
+   "curve": "ease_out",
+   "at": [
+    105,
+    112
+   ],
+   "return": true,
+   "return_at": [
+    112,
+    120
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    0,
+    7
+   ],
+   "return": true,
+   "return_at": [
+    7,
+    15
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    15,
+    22
+   ],
+   "return": true,
+   "return_at": [
+    22,
+    30
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    30,
+    37
+   ],
+   "return": true,
+   "return_at": [
+    37,
+    45
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    45,
+    52
+   ],
+   "return": true,
+   "return_at": [
+    52,
+    60
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    60,
+    67
+   ],
+   "return": true,
+   "return_at": [
+    67,
+    75
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    75,
+    82
+   ],
+   "return": true,
+   "return_at": [
+    82,
+    90
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    90,
+    97
+   ],
+   "return": true,
+   "return_at": [
+    97,
+    105
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R1",
+   "offset": [
+    0.04,
+    -0.03,
+    0.09
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    105,
+    112
+   ],
+   "return": true,
+   "return_at": [
+    112,
+    120
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    8,
+    15
+   ],
+   "return": true,
+   "return_at": [
+    15,
+    22
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    23,
+    30
+   ],
+   "return": true,
+   "return_at": [
+    30,
+    37
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    38,
+    45
+   ],
+   "return": true,
+   "return_at": [
+    45,
+    52
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    53,
+    60
+   ],
+   "return": true,
+   "return_at": [
+    60,
+    67
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    68,
+    75
+   ],
+   "return": true,
+   "return_at": [
+    75,
+    82
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    83,
+    90
+   ],
+   "return": true,
+   "return_at": [
+    90,
+    97
+   ]
+  },
+  {
+   "op": "curl",
+   "target": "spine",
+   "axis": "pitch",
+   "angle": -7,
+   "span": [
+    0.75,
+    1
+   ],
+   "curve": "ease_out",
+   "at": [
+    98,
+    105
+   ],
+   "return": true,
+   "return_at": [
+    105,
+    112
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L2",
+   "offset": [
+    0,
+    0,
+    0.04
+   ],
+   "follow": 0,
+   "curve": "ease_out",
+   "at": [
+    22,
+    27
+   ],
+   "return": true,
+   "return_at": [
+    27,
+    33
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R3",
+   "offset": [
+    0,
+    0,
+    0.04
+   ],
+   "follow": 0,
+   "curve": "ease_out",
+   "at": [
+    37,
+    42
+   ],
+   "return": true,
+   "return_at": [
+    42,
+    48
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R2",
+   "offset": [
+    0,
+    0,
+    0.04
+   ],
+   "follow": 0,
+   "curve": "ease_out",
+   "at": [
+    52,
+    57
+   ],
+   "return": true,
+   "return_at": [
+    57,
+    63
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L3",
+   "offset": [
+    0,
+    0,
+    0.04
+   ],
+   "follow": 0,
+   "curve": "ease_out",
+   "at": [
+    67,
+    72
+   ],
+   "return": true,
+   "return_at": [
+    72,
+    78
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L2",
+   "offset": [
+    0,
+    0,
+    0.04
+   ],
+   "follow": 0,
+   "curve": "ease_out",
+   "at": [
+    82,
+    87
+   ],
+   "return": true,
+   "return_at": [
+    87,
+    93
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R3",
+   "offset": [
+    0,
+    0,
+    0.04
+   ],
+   "follow": 0,
+   "curve": "ease_out",
+   "at": [
+    97,
+    102
+   ],
+   "return": true,
+   "return_at": [
+    102,
+    108
+   ]
+  }
+ ]
+}

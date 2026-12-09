@@ -18,6 +18,8 @@ Real CC0 scans, rigged and animated by critter-rig with no hand edits, rendered 
 | Fishing spider: built-in `walk` | "Eight feet on the ground, sway to the music" | "Play dead, dramatically" |
 | ![beetle disco](docs/media/beetle_disco.gif) | ![huntsman exercise](docs/media/huntsman_exercise.gif) | ![crab tantrum](docs/media/crab_tantrum.gif) |
 | Rhinoceros beetle: "Disco, pointing at the sky" | Huntsman spider: "Morning exercises, star jumps" | Freshwater crab: "Tries to walk forward, sidles, throws a tantrum" |
+| ![centipede walk](docs/media/centipede_walk.gif) | ![mantis dance](docs/media/mantis_dance.gif) | ![grasshopper jump](docs/media/grasshopper_jump.gif) |
+| Centipede, 39 legs: built-in `walk` (the body slithers like a snake) | Giant mantis: "Dance lightly, sway to the music" | Grasshopper: "Crouch, kick off with the back legs, stretch them out in the air, land soft" |
 
 Models: CC0 scans by [ffish.asia / floraZia.com](https://sketchfab.com/ffishAsia-and-floraZia) on Sketchfab, reduced to about 15k vertices. The models are not in this repository.
 
@@ -35,6 +37,7 @@ model.glb ──▶ markers ──▶ skeleton ──▶ skin weights ──▶ 
 - **Motions as data.** 9 building blocks — `wave`, `fin_flutter`, `translate`, `rotate`, `scale`, `shake`, `curl`, `roll`, `bulge` — composed in a JSON file, plus `gait`, `body_bob`, `reach`, `leg_curl` and `knee_turn` for legged creatures. Deterministic: same file, same animation, every time.
 - **Legs that stay planted.** 2-bone IK baked into plain keys: feet stay on the ground while the body bobs, turns or gets hit. Strides, turns and raised legs are fitted to how far each leg can reach; legs modelled straight (a beetle's) stand a little closer in so the knees can bend.
 - **Checks on every clip.** Loop seams, joint limits, root motion policy, key reduction error, scale leaking into child bones, and a read-back of the exported file. Legged clips also check foot slip, feet and knees through the floor, legs out of reach, knees flipping and legs tangling. The rig is checked too: bone budget, bones per vertex, and skin weights that flip between neighbouring vertices (creases at fin roots).
+- **Many legs, held limbs and tails.** A centipede's twenty-odd pairs walk in a wave while its body slithers in an S from head to tail; a mantis's raptorial forelegs and a whip scorpion's claws are found as held limbs that stay off the ground; antennae, whips and trailing legs are told apart by length and where they sit.
 - **Made for real scans.** Colour cards and other stray parts are dropped, the head-tail axis comes from the legs' mirror symmetry (a crab is wider than long), horns are not taken for legs, and legs hidden under the body or against each other are found from their stubs. Everything it guessed is listed in the report.
 - **Performance profiles.** `mobile_low`, `mobile`, `hero` set bone budget, bones per vertex and key tolerance; the rig shrinks to fit and says what it cut. Legged creatures have no fixed cap: every leg gets the profile's bones (a 10-legged crab gets 30 bones on `mobile`); `--max-bones` sets one.
 - **A viewer.** three.js page with playback, markers, per-clip checks and one-click MP4 export.
@@ -115,7 +118,7 @@ Override with `--max-bones`, `--max-influences`, `--fin-bones`. When the budget 
 
 ## Limits
 
-- One spine, or a short body with 2–5 pairs of legs (spiders, insects, crabs). No four-legged vertebrates, wings or jaws (a "bite" needs a mouth bone).
+- One spine, or a body with legs: from 2–5 pairs (spiders, insects, crabs) to a centipede's 20 or so. No four-legged vertebrates, wings or jaws (a "bite" needs a mouth bone).
 - Legged clips assume flat ground; the IK is baked into the clip.
 - Skin weights are a distance-based preview. Fine for judging motion; production weights should come from Blender (planned).
 - Small fins (e.g. thin ventral fins) can be missed; add them in `creature.json`.

@@ -1,0 +1,178 @@
+{
+ "name": "grasshopper_jump",
+ "description": "蹲低蓄力，後腳一蹬往前上方跳，空中後腳往後伸直，落地緩衝。",
+ "fps": 30,
+ "frames": 72,
+ "loop": false,
+ "airborne": true,
+ "tracks": [
+  {
+   "op": "translate",
+   "dir": "down",
+   "amount": 0.05,
+   "curve": "ease_in_out",
+   "at": [
+    0,
+    12
+   ],
+   "return": true,
+   "return_at": [
+    12,
+    16
+   ],
+   "return_curve": "ease_out"
+  },
+  {
+   "op": "translate",
+   "dir": "up",
+   "amount": 0.4,
+   "curve": "ease_out",
+   "at": [
+    15,
+    30
+   ],
+   "return": true,
+   "return_at": [
+    30,
+    47
+   ],
+   "return_curve": "ease_in"
+  },
+  {
+   "op": "translate",
+   "dir": "forward",
+   "amount": 0.9,
+   "curve": "linear",
+   "at": [
+    15,
+    47
+   ]
+  },
+  {
+   "op": "rotate",
+   "axis": "pitch",
+   "angle": -12,
+   "curve": "ease_out",
+   "at": [
+    15,
+    22
+   ],
+   "return": true,
+   "return_at": [
+    26,
+    44
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "legs",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "follow": 1,
+   "curve": "linear",
+   "at": [
+    15,
+    16
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "legs_hind",
+   "offset": [
+    0.02,
+    0.25,
+    0.02
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    17,
+    24
+   ],
+   "return": true,
+   "return_at": [
+    40,
+    47
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "legs_front",
+   "offset": [
+    0,
+    -0.04,
+    0.05
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    15,
+    20
+   ],
+   "return": true,
+   "return_at": [
+    42,
+    47
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_L2",
+   "offset": [
+    0,
+    0.02,
+    0.04
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    15,
+    20
+   ],
+   "return": true,
+   "return_at": [
+    42,
+    47
+   ]
+  },
+  {
+   "op": "reach",
+   "target": "leg_R2",
+   "offset": [
+    0,
+    0.02,
+    0.04
+   ],
+   "follow": 1,
+   "curve": "ease_out",
+   "at": [
+    15,
+    20
+   ],
+   "return": true,
+   "return_at": [
+    42,
+    47
+   ]
+  },
+  {
+   "op": "translate",
+   "dir": "down",
+   "amount": 0.03,
+   "curve": "ease_out",
+   "at": [
+    47,
+    52
+   ],
+   "return": true,
+   "return_at": [
+    52,
+    64
+   ]
+  }
+ ],
+ "root_policy": "free"
+}
