@@ -541,6 +541,20 @@
                 "description": "Part of the cycle a foot is on the ground. Walk ~0.65, trot ~0.5, a dog's gallop ~0.25 (all four feet off the ground twice a stride: set the clip's airborne). Below 0.5 only with the gallop pattern.",
                 "default": 0.65
               },
+              "follow": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How much of the ground's speed a foot keeps as it lifts and as it lands: it carries on backward a little after lift-off and sweeps back to meet the ground, so fast feet do not stop dead at each end of the step (a gallop: ~0.5). The foot's swing grows a little, and the stride is fitted to it.",
+                "default": 0
+              },
+              "paw": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 150,
+                "description": "How far (degrees) a front foot's last bone (paw, hoof) flips back while the foot is in the air, hind feet half of it: the wrist and fetlock folding of a running dog or horse. 0: the foot keeps its angle to the shin.",
+                "default": 0
+              },
               "crouch": {
                 "type": "number",
                 "minimum": 0,

@@ -254,6 +254,11 @@ def plant(ev, rig):
                     pose_r, rest_g = (up_r, g_up) if k < len(upper) else (low_r, g_low)
                     frames.append(pose_r if rest_g is None else
                                   M.mat3_mul(M.mat3_mul(pose_r, M.mat3_transpose(rest_g)), rig.joints[i].rot))
+            toe = (ev.toes[f] if f < len(ev.toes) else {}).get(chain, 0.0)
+            if toe and len(lower) == 2 and not flat and w <= 0.0:
+                # the paw or hoof flips back about the ankle (its tip goes
+                # back and up): the foot is in the air, nothing else moves
+                frames[-1] = M.mat3_mul(M.rot_x(math.radians(toe)), frames[-1])
             parent_w = r_parent
             for k, i in enumerate(idx):
                 local_r = M.mat3_mul(M.mat3_transpose(parent_w), frames[k])

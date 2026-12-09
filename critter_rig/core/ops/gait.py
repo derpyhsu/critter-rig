@@ -34,6 +34,8 @@ WAVE_PAIRS = 12      # metachronal on a long body: one wave runs over this many 
 MYRIAPOD_PAIRS = 6  # more pairs than this: a long many-legged body
 SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to two
 STRAIGHTEN_MAX = 15   # straighten a curled scan by at most this many degrees per joint
+PAW_HIND = 0.5      # hind paws flip back this share of the front ones
+PAW_DOWN = 0.8      # the paw is straight again this far into the swing
 CLEAR_SHARE = 0.6   # crouch + bob stay within this share of the belly's height off the floor
 HEAD_STEADY = 0.7   # galloping, the head turns back this share of the body's pitch
 FLEX_PEAK = -0.03   # cycle position (0 = first hind footfall) of the most arched back
@@ -70,6 +72,15 @@ PARAMS = [
             doc="Part of the cycle a foot is on the ground. Walk ~0.65, trot ~0.5, a dog's "
                 "gallop ~0.25 (all four feet off the ground twice a stride: set the clip's "
                 "airborne). Below 0.5 only with the gallop pattern."),
+    P.Param("follow", "number", default=0, minimum=0, maximum=1,
+            doc="How much of the ground's speed a foot keeps as it lifts and as it lands: it "
+                "carries on backward a little after lift-off and sweeps back to meet the ground, "
+                "so fast feet do not stop dead at each end of the step (a gallop: ~0.5). The "
+                "foot's swing grows a little, and the stride is fitted to it."),
+    P.Param("paw", "number", default=0, minimum=0, maximum=150,
+            doc="How far (degrees) a front foot's last bone (paw, hoof) flips back while the foot "
+                "is in the air, hind feet half of it: the wrist and fetlock folding of a running "
+                "dog or horse. 0: the foot keeps its angle to the shin."),
     P.Param("crouch", "number", default=0, minimum=0, maximum=0.4,
             doc="Lower the body this share of its standing height while it walks, so legs that "
                 "stand straight (most four-legged models) can reach further and take a longer "
@@ -129,7 +140,7 @@ def _foot_rel(skeleton, chain, drop):
     return (p[0], p[1], p[2] + drop)
 
 
-def step_center(skeleton, chain, u, stride, drop=0.0):
+def step_center(skeleton, chain, u, stride, drop=0.0, reach=0.5):
     """Where along u (BL) to center this leg's step so both ends are within
     reach. A leg standing stretched forward steps back from where it stands;
     the stride stays the same, so every foot slides at the body's speed.
@@ -141,13 +152,13 @@ def step_center(skeleton, chain, u, stride, drop=0.0):
     r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
     fwd = _margin(p, u, r_min, r_max)
     back = _margin(p, M.scale(u, -1.0), r_min, r_max)
-    lo, hi = 0.5 * stride - back, fwd - 0.5 * stride
+    lo, hi = reach * stride - back, fwd - reach * stride
     if lo > hi:                       # the stride does not fit: split the miss
         return 0.5 * (lo + hi)
     return min(max(0.0, lo), hi)
 
 
-def fitted_stride(skeleton, chains, direction, stride, drop=0.0):
+def fitted_stride(skeleton, chains, direction, stride, drop=0.0, reach=0.5):
     """The stride, shortened if some leg cannot take it: short or straight
     legs (a beetle's) cannot step as far as a spider's. Every leg takes the
     same stride, so the body still moves at one speed. Turns are not fitted."""
@@ -162,7 +173,7 @@ def fitted_stride(skeleton, chains, direction, stride, drop=0.0):
         p = _foot_rel(skeleton, c, drop)
         r_min, r_max = FOLD_SAFETY * folded, REACH_SAFETY * length
         room = _margin(p, u, r_min, r_max) + _margin(p, M.scale(u, -1.0), r_min, r_max)
-        best = min(best, 0.95 * room)
+        best = min(best, 0.95 * room * 0.5 / reach)
     return max(0.0, best)
 
 
@@ -322,7 +333,7 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
     duty, flex = p.get("duty", 0.65), p.get("flex", 0)
     pattern = p.get("pattern", "auto")
     cache = skeleton.__dict__.setdefault("_flex_fit", {})
-    key = (d, stride, drop, duty, flex, p.get("lift", 0.06), p.get("bob", 0.01), pattern)
+    key = (d, stride, drop, duty, flex, p.get("lift", 0.06), p.get("bob", 0.01), pattern, p.get("follow", 0.0))
     if key in cache:
         return cache[key]
     xs = [i / FIT_SAMPLES for i in range(FIT_SAMPLES)]
@@ -335,7 +346,7 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
         base = _foot_rel(skeleton, chain, drop)
         pts = []
         for x in xs:
-            along, h = step(x, duty)
+            along, h = step(x, duty, p.get("follow", 0.0))
             c = (x - ph + phase_of("leg_L2", pattern, n_pairs)) % 1.0
             # the nearest sampled body pose
             cx = xs[int(round(c * FIT_SAMPLES)) % FIT_SAMPLES]
@@ -401,8 +412,9 @@ def _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs):
                 lo, lo_sh = mid, sh
         results.append((lo, lo_sh, fl))
     if not results:
-        plain = fitted_stride(skeleton, legs, d, stride, drop)
-        cache[key] = (plain, {c: step_center(skeleton, c, u, plain, drop) for c in legs}, 0.0)
+        reach = swing_reach(duty, p.get("follow", 0.0))
+        plain = fitted_stride(skeleton, legs, d, stride, drop, reach)
+        cache[key] = (plain, {c: step_center(skeleton, c, u, plain, drop, reach) for c in legs}, 0.0)
         return cache[key]
     best = max(r[0] for r in results)
     cache[key] = max((r for r in results if r[0] >= FLEX_KEEP * best), key=lambda r: r[2])
@@ -431,8 +443,9 @@ def fit(skeleton, p):
     if p.get("flex") and n_pairs == 2 and flex_bones(skeleton):
         s, sh, fl = _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs)
         return s, sh, drop, fl, bob
-    s = fitted_stride(skeleton, legs, d, stride, drop)
-    return s, {c: step_center(skeleton, c, _MOVE[d], s, drop) for c in legs}, drop, 0.0, bob
+    reach = swing_reach(p.get("duty", 0.65), p.get("follow", 0.0))
+    s = fitted_stride(skeleton, legs, d, stride, drop, reach)
+    return s, {c: step_center(skeleton, c, _MOVE[d], s, drop, reach) for c in legs}, drop, 0.0, bob
 
 
 def fitted_turn(skeleton, chains, turn_deg, duty):
@@ -548,14 +561,33 @@ def phase_of(chain, pattern, n_pairs):
     return ((n_pairs - k) / wave + (0.5 if side == "R" else 0.0)) % 1.0
 
 
-def step(x, duty):
+def step(x, duty, follow=0.0):
     """(along, height) for cycle position x in 0..1: along runs +0.5 -> -0.5
-    on the ground (stance), then back to +0.5 in the air (swing)."""
+    on the ground (stance), then back to +0.5 in the air (swing). With
+    follow > 0 the swing starts and ends moving back at that share of the
+    ground's speed (a cubic): a lifting paw carries on backward a little
+    before it swings forward, and one about to land sweeps back to meet the
+    ground, instead of stopping dead at each end."""
     x %= 1.0
     if x < duty:
         return 0.5 - x / duty, 0.0
     s = (x - duty) / (1.0 - duty)
-    return -0.5 + 0.5 * (1.0 - math.cos(math.pi * s)), math.sin(math.pi * s)
+    h = math.sin(math.pi * s)
+    if follow <= 0.0:
+        return -0.5 + 0.5 * (1.0 - math.cos(math.pi * s)), h
+    m = -follow * (1.0 - duty) / duty
+    s2, s3 = s * s, s * s * s
+    along = ((2 * s3 - 3 * s2 + 1) * -0.5 + (s3 - 2 * s2 + s) * m
+             + (-2 * s3 + 3 * s2) * 0.5 + (s3 - s2) * m)
+    return along, h
+
+
+def swing_reach(duty, follow=0.0):
+    """How far (share of the stride) a foot goes from the middle of its step
+    at the far ends: 0.5, more when the swing follows the ground."""
+    if follow <= 0.0:
+        return 0.5
+    return max(abs(step(duty + (1.0 - duty) * i / 200.0, duty, follow)[0]) for i in range(201))
 
 
 def walking(skeleton):
@@ -615,7 +647,7 @@ def evaluate(ctx, p, frame):
     out = {}
     for chain in legs:
         x = p["cycles"] * t + phase_of(chain, p["pattern"], n_pairs)
-        along, h = step(x, p["duty"])
+        along, h = step(x, p["duty"], p.get("follow", 0.0))
         # A step lifts the foot at most LIFT_SHARE of the leg's length: a
         # centipede's legs are shorter than a spider's lift.
         lift = p["lift"]
@@ -646,6 +678,12 @@ def evaluate(ctx, p, frame):
             if foot is not None:
                 move = M.add(move, M.scale(gallop_wide(ctx.skeleton, chain, stride, drop), g))
         out["foot:" + chain] = M.add(move, up)
+        if p.get("paw") and h > 0.0:
+            # in the air: the paw flips back soon after lift-off and is
+            # straight again before it lands
+            sw = (x % 1.0 - p["duty"]) / (1.0 - p["duty"])
+            share = 1.0 if chain[5:] == "1" else PAW_HIND
+            out["toe:" + chain] = p["paw"] * share * g * math.sin(math.pi * min(1.0, sw / PAW_DOWN))
     root = None
     if drop > 0.0:
         root = Delta()
