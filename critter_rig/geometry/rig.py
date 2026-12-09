@@ -25,6 +25,8 @@ _LIMB_MARKER = re.compile(r"^mk_(limb_[0-9]{2})_root$")
 GENERIC_DEFAULT = {"spine": 5, "limb_bones": 3}
 # How a leg's bones split its two parts (root->knee, knee->tip), by bone count
 # (spec-v0.2-legs §6.1). The knee is always a joint.
+STAGGER = 0.35      # four-legged: how far (share of the leg) a long leg's foot may stand off its shoulder
+STANCE_QUAD = 0.97   # four-legged: a standing leg spans at most this share of its length
 TAIL_BONES = 3      # four-legged: bones of the tail, from where it leaves the body
 TAIL_MIN = 0.08     # ... when the tail is at least this share of the body line
 LEG_SPLITS = {2: ((1.0,), (1.0,)), 3: ((1.0,), (0.65, 0.35)), 4: ((0.3, 0.7), (0.65, 0.35))}
@@ -581,22 +583,43 @@ def build(markers, thresholds=None, fin_bones=1, body_length=None):
         notes.append("legs nearly straight in the model: feet stand closer in so the knees can bend "
                      "(BL): " + ", ".join(stance_notes))
     if paired:
-        # Four-legged: the two feet of a pair stand level with each other
-        # (a model posed mid-stride has one fore foot far ahead of the
-        # other); the legs themselves stay as modelled, so the skin fits.
+        # Four-legged: each foot stands under its shoulder or hip (the mean
+        # of the pair's roots along the body, its own side across), the leg
+        # as straight as it is in the model. A model posed mid-stride has one
+        # fore foot far ahead of the other: standing it level would fold the
+        # other leg double. The gait crouches when it needs room to step.
         moved = []
         for k in ("1", "2"):
             a, b = leg_info.get(f"leg_L{k}"), leg_info.get(f"leg_R{k}")
             if a is None or b is None or a.get("raised") or b.get("raised"):
                 continue
-            y = 0.5 * (a["stance"][1] + b["stance"][1])
-            z = 0.5 * (a["stance"][2] + b["stance"][2])
+            y = 0.5 * (a["root"][1] + b["root"][1])
             for leg in (a, b):
-                if abs(leg["stance"][1] - y) > 1e-9:
-                    moved.append(abs(leg["stance"][1] - y) / body_length)
-                leg["stance"] = (leg["stance"][0], y, z)
+                end = leg["ankle"] if leg.get("flat") else leg["tip"]
+                toe = M.sub(leg["tip"], end)
+                l1, l2 = M.dist(leg["root"], leg["knee"]), M.dist(leg["knee"], end)
+                reach = STANCE_QUAD * (l1 + l2)
+                x, z = leg["tip"][0], leg["tip"][2]
+                # the end of the bending leg (ankle of a flat foot), pulled in
+                # sideways if it is out of reach
+                ex, ez = x - toe[0], z - toe[2]
+                r = leg["root"]
+                dz = r[2] - ez
+                side = math.sqrt(max(0.0, reach * reach - dz * dz))
+                if abs(ex - r[0]) > side:
+                    ex = r[0] + math.copysign(side, ex - r[0])
+                    x = ex + toe[0]
+                # A leg longer than its shoulder is high (modelled reaching
+                # out) stands a little ahead or behind, the way the model
+                # reaches, so it is not folded double; at most STAGGER of it.
+                dlat = ex - r[0]
+                fore = math.sqrt(max(0.0, reach * reach - dz * dz - dlat * dlat))
+                lean = math.copysign(min(fore, STAGGER * (l1 + l2)), end[1] - r[1]) if fore > 1e-9 else 0.0
+                new = (x, y + lean + (leg["tip"][1] - end[1]), z)
+                moved.append(M.dist(new, leg["stance"]) / body_length)
+                leg["stance"] = new
         if moved and max(moved) > 0.01:
-            notes.append(f"feet of each pair stand level: moved up to {max(moved):.3f} BL")
+            notes.append(f"feet stand under their shoulders and hips: moved up to {max(moved):.3f} BL")
     feet = {c: M.scale(v["stance"], 1.0 / body_length) for c, v in leg_info.items()}
     def _reach(v):
         # A flat foot's tip is the ankle plus a fixed foot: reach from a root

@@ -1,7 +1,7 @@
 {
  "$schema": "../../schema/motion.schema.json",
  "name": "spawn",
- "description": "Appears: drops in with legs tucked, unfolds them on the way down, lands on its feet and shakes itself.",
+ "description": "Appears: drops in with legs tucked, unfolds them on the way down as it lands on its feet, and shakes itself.",
  "fps": 30,
  "frames": 30,
  "tracks": [
@@ -32,7 +32,7 @@
    "return": true,
    "return_at": [
     1,
-    8
+    10
    ],
    "return_curve": "ease_in_out",
    "fold": "under"

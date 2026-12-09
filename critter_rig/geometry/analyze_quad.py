@@ -34,8 +34,9 @@ PERSIST = 0.12        # a far end counts if its branch runs this share of the si
 PERSIST_H = 0.15      # ...or this share of the height (short legs on a long body: pig, sheep)
 FOOT_HEIGHT = 0.12    # a far end this low (share of the height) is a foot
 SPINE_POINTS = 9
+FOOT_MAX = {"1": 0.3, "2": 0.4}   # the last leg bone's largest share of the leg (front, hind)
 KNEE_BEND = 0.08    # a knee stands off the root-tip line at least this share of the leg
-ROOT_SIDE = 0.3     # a leg root keeps at least this share of the leg's sideways offset
+ROOT_SIDE = 0.85    # a leg root keeps at least this share of the leg's sideways offset
 N_SAMPLES = 40000
 EXTRA_SIDE = 0.1      # a far end this far off the midline (share of the size)...
 EXTRA_LONG = 0.6      # ...and this long (share of a leg) is a limb, not an ear      # mk_head, mk_spine_1..7, mk_tail
@@ -268,10 +269,15 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
         # comes out and the thick body above it, at the body's middle height
         # or halfway down to where the leg comes out.
         top = M.lerp(line[k0], line[k1], 0.5)
-        # Stay on the leg's own side: in a stocky body (a pug's hips) the
-        # thick part is reached at the midline, and a hip there would swing
-        # the leg about the spine.
-        out_x = line[k1][0]
+        # Stay over the leg: a shoulder or hip sits at the body's side,
+        # above where the leg comes out. Placed inward (where the walk meets
+        # the thick body, often the midline: a pug's hips, a dog's chest),
+        # the legs would splay out from the spine like an A and swing about
+        # it.
+        # where the leg leaves the body; the leg's own mean side if that is
+        # near the midline (a pug's hind legs leave its body underneath)
+        mean_x = sum(q[0] for q in leg[1:]) / max(1, len(leg) - 1)
+        out_x = line[k1][0] if abs(line[k1][0]) >= 0.5 * abs(mean_x) else mean_x
         x = top[0] if top[0] * out_x > 0 and abs(top[0]) >= ROOT_SIDE * abs(out_x) else ROOT_SIDE * out_x
         leg[0] = (x, top[1], 0.5 * (line[k1][2] + pos[root][2]))
         tip = (leg[-1][0], leg[-1][1], 0.0)
@@ -288,6 +294,21 @@ def analyze(mesh, up=(0.0, 0.0, 1.0)):
     # the rig (paired footholds and parent bones), not here.
     for name, leg in found.items():
         _bend_knee(leg, back=(name[5:] == "1"))
+    # The last bone (paw, hoof and pastern) is a short piece of the leg: a
+    # leg reaching out in a mid-stride model can put its ankle halfway up,
+    # and the paw would then flip half the leg. Both feet of a pair get the
+    # shorter one's share, at most FOOT_MAX.
+    for k in ("1", "2"):
+        pair = [found[f"leg_{s}{k}"] for s in "LR"]
+        shares = []
+        for leg in pair:
+            L = (M.dist(leg["root"], leg["knee"]) + M.dist(leg["knee"], leg["ankle"])
+                 + M.dist(leg["ankle"], leg["tip"]))
+            shares.append((M.dist(leg["ankle"], leg["tip"]) / L if L > 1e-9 else 0.0, L))
+        want = min(min(sh for sh, _ in shares), FOOT_MAX[k])
+        for leg, (sh, L) in zip(pair, shares):
+            if sh > want + 1e-9:
+                leg["ankle"] = M.lerp(leg["tip"], leg["ankle"], want / sh)
     for name, leg in found.items():
         for part in ("root", "knee", "ankle", "tip"):
             put(f"mk_{name}_{part}", leg[part])

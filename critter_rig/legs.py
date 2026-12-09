@@ -589,6 +589,11 @@ def settle(ev, rig, samples):
             lo, hi = max(0, f - SETTLE_SMOOTH), min(n, f + SETTLE_SMOOTH + 1)
             avg = sum(want[lo:hi]) / (hi - lo)
         d = max(avg, need[f])
+        if not resting[f]:
+            # a foot on the ground holds the body up: smoothing a resting
+            # neighbour's drop (a creature dropping in, legs tucked) must not
+            # pull it down onto folded legs
+            d = max(d, 0.0)
         if resting[f]:
             # Resting on its back or side: smoothing may lag a fast roll,
             # but never leave it hovering over its contact point.

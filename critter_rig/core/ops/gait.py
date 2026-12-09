@@ -36,6 +36,7 @@ SLITHER_WAVES = 1.25  # bends along a walking centipede: a snake shows one to tw
 STRAIGHTEN_MAX = 15   # straighten a curled scan by at most this many degrees per joint
 PAW_HIND = 0.5      # hind paws flip back this share of the front ones
 PAW_DOWN = 0.8      # the paw is straight again this far into the swing
+FLEX_CLEAR = 0.08   # BL: a body closer to the floor than this keeps its back straight
 CLEAR_SHARE = 0.6   # crouch + bob stay within this share of the belly's height off the floor
 HEAD_STEADY = 0.7   # galloping, the head turns back this share of the body's pitch
 PITCH_KEEP = 0.5    # galloping: share of the shoulders' and hips' height difference that pitches the body
@@ -456,6 +457,10 @@ def fit(skeleton, p):
     if d not in _MOVE or not legs:
         return stride, {}, drop, 0.0, bob
     n_pairs = max(int(c[5:]) for c in legs)
+    if clear is not None and clear < FLEX_CLEAR:
+        # a belly a finger off the floor (a lizard) has no room for the hips
+        # to dip as the back arches
+        p = dict(p, flex=0)
     if p.get("flex") and n_pairs == 2 and flex_bones(skeleton):
         s, sh, fl = _fit_flex(skeleton, legs, d, stride, drop, p, n_pairs)
         return s, sh, drop, fl, bob
